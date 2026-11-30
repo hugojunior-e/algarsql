@@ -7,23 +7,33 @@ public class Constants {
   public static ApplicationContext applicationContext;
 
   public static final String PAGE_LOGIN = "/login";
-  public static final String FARMPRD_USR = "ALGARSQLAPP";
-  public static final String FARMPRD_PWD = "P7RT6L#26sql";
-  public static final String FARMPRD_DSN = "exa07-scan-prd.network.ctbc:1521/FARMPRD";
-  public static final String WORKDIR = "/algarsql";
+  public static final String FARMPRD_USR = System.getenv().getOrDefault("FARMPRD_USR", "ALGARSQLAPP");
+  public static final String FARMPRD_PWD = System.getenv().getOrDefault("FARMPRD_PWD", "P7RT6L#26sql");
+  public static final String FARMPRD_DSN = System.getenv().getOrDefault("FARMPRD_DSN", "exa07-scan-prd.network.ctbc:1521/FARMPRD");
+  public static final String WORKDIR     = System.getenv().getOrDefault("WORKDIR", "/algarsql");
 
   // =========================================================================================
   // SQL_ORACLE
   // =========================================================================================
 
   public static final String C_ORACLE_KILL_SESSIONS = """
+          declare
+            v_username     varchar2(100) := '<1>';
+            P_Msg_Retorno  VARCHAR2(2048) := 'SUCESSO';
           begin
-          for cx in (  select * from algarsqlapp.vw_kill_session
-                          where upper(username) LIKE upper('<1>')
-                      )
-          loop
-              execute immediate cx.k;
-          end loop;
+                for cx in (  select * from algarsqlapp.vw_kill_session
+                                where upper(username) LIKE upper(v_username)
+                            )
+                loop
+                    execute immediate cx.k;
+                end loop;
+
+                -- DESBLOQUEANDO USUARIO
+                PKG_RESET_SENHA_USUARIO.PRO_UNLOCK_USUARIO (upper(v_username), P_Msg_Retorno );
+
+                if (P_Msg_Retorno LIKE '%ERRO%') then
+                    raise_application_error(-20004, P_Msg_Retorno );
+                end if;
           end;
       """;
 
@@ -32,21 +42,12 @@ public class Constants {
                   P_Nm_Usuario    VARCHAR2(128)  := '<1>';
                   P_Senha_Usuario VARCHAR2(4000) := '<2>';
                   P_Msg_Retorno   VARCHAR2(2048) := 'SUCESSO';
-                  v_user_banco    VARCHAR2(128);
-                  v_qtd           number;
                 BEGIN
+                    -- TROCANDO A SENHA DO USUARIO
                     PKG_RESET_SENHA_USUARIO.PRO_RESET_SENHA ( upper(P_Nm_Usuario) , P_Senha_Usuario , P_Msg_Retorno );
 
                     if (P_Msg_Retorno LIKE '%ERRO%' or upper(P_Msg_Retorno) like '%EXISTE%'  ) then
                         raise_application_error(-20003, P_Msg_Retorno );
-                    end if;
-
-                    -- DESBLOQUEANDO USUARIO
-                    PKG_RESET_SENHA_USUARIO.PRO_UNLOCK_USUARIO (upper(v_user_banco), P_Msg_Retorno );
-
-
-                    if (P_Msg_Retorno LIKE '%ERRO%') then
-                        raise_application_error(-20004, P_Msg_Retorno );
                     end if;
                 END;
       """;

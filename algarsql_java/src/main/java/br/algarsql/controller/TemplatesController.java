@@ -25,12 +25,14 @@ public class TemplatesController {
     @PostMapping(value = "/uploadLocalFiles", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public String uploadLocalFiles(
             @RequestParam("arquivos") List<MultipartFile> arquivos,
+            @RequestParam("caminhos") List<String> caminhos,
             HttpSession session)
             throws IOException {
         try {
             Object o = session.getAttribute("username");
-            for (MultipartFile arquivo : arquivos) {
-                String nome = arquivo.getOriginalFilename();
+            for (int i = 0; i < arquivos.size(); i++) {
+                MultipartFile arquivo = arquivos.get(i);
+                String nome = caminhos.get(i).replace("/", "|").replace("\\", "|"); ;
                 byte[] conteudo = arquivo.getBytes();
                 Utils.configSave("LocalScripts|" + nome, new String(conteudo), "SQL_TEMPLATES.NEW", o.toString());
             }

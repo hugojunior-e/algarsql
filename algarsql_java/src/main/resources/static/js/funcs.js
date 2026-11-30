@@ -139,21 +139,6 @@ function downloadString(conteudo, nomeArquivo = "arquivo.txt") {
     URL.revokeObjectURL(url);
 }
 
-function clearTable(table) {
-    const clone = table.cloneNode(true);
-
-    clone.querySelectorAll("*").forEach(el => {
-        el.removeAttribute("style");
-        el.removeAttribute("class");
-        el.removeAttribute("onclick");
-    });
-
-    clone.removeAttribute("style");
-    clone.removeAttribute("class");
-    clone.removeAttribute("onclick");
-
-    return clone.outerHTML;
-}
 
 
 function configureTheme() {
@@ -162,6 +147,7 @@ function configureTheme() {
     id_theme_css.href = '/css/' + theme;
     global_var.editorSQL.updateOptions({ theme: edt, fontSize: id_preferences_fontsize.value  });
 }
+
 
 function copyToClip(texto) {
     const textarea = document.createElement("textarea");
@@ -174,6 +160,7 @@ function copyToClip(texto) {
     document.execCommand("copy");
     document.body.removeChild(textarea);
 }
+
 
 function toSingleTable(dat) {
     const table = document.createElement("table");
@@ -227,12 +214,66 @@ function toChar(date, mask = 'DD/MM/YYYY HH24:MI:SS') {
         .replace('SS', pad(date.getSeconds()));
 }
 
+function generateAlias(nomeTabela) {
+    nomeTabela = nomeTabela.trim().toUpperCase();
+
+    // Caso tenha _
+    if (nomeTabela.includes("_")) {
+        return nomeTabela
+            .split("_")
+            .map(p => p[0])
+            .join("")
+            .substring(0, 4)
+            .toLowerCase();
+    }
+
+    // Sem _
+    let primeira = nomeTabela[0];
+
+    // Remove vogais, mas mantém a primeira letra
+    let resto = nomeTabela
+        .substring(1)
+        .replace(/[AEIOU]/g, "");
+
+    let alias = (primeira + resto)
+        .substring(0, 4);
+
+    // Se ficou pequeno, completa com o nome original
+    if (alias.length < 3) {
+        alias = nomeTabela.substring(0, 4);
+    }
+
+    return alias.toLowerCase();
+}
+
+
+function changeIconStatus(running = null) {
+    let idx           = id_login_database.selectedIndex;
+    let text          = idx >= 0 ? id_login_database.options[idx].innerText : "";
+    let caption       = idx >= 0 ? id_login_username.value + "@" + text : "";
+    let caption_extra = "";
+    if (id_login_direct.selectedIndex == 1) {
+        caption_extra = " (user_exec)";
+    }
+
+    if (running == null) {
+        document.title = "🔵 - AlgarSQL";
+        id_menu_db.innerHTML = "";
+        id_tree_obj.innerHTML = '';
+        return;
+    }
+    document.title = (running ? "🔴" : "🔵") + " " + caption + caption_extra;
+    id_menu_db.innerHTML = caption + caption_extra;
+}
+
+
 
 /*
     ==========================================================================================------------------------------------ 
     comment: Funcao generica para realizar requisicoes AJAX ao servidor, com tratamento de sucesso e erro.
     ==========================================================================================------------------------------------
 */
+
 function ajax(url, dataBody, jsAction = null, jsError = null, usingHeader = true) {
     var options = {
         method: "POST",
@@ -283,6 +324,47 @@ function ajax(url, dataBody, jsAction = null, jsError = null, usingHeader = true
             }
         });
 }
+
+
+/*
+    ==========================================================================================------------------------------------
+    comment: Funções relacionadas à execução de threads no servidor para operações longas, como o CSV Completer, 
+    e para verificar o status dessas operações.
+    ==========================================================================================------------------------------------
+*/
+
+function js_global_thread_status_text(id_logger_text, value) {
+    if (id_logger_text.tagName === "TEXTAREA") {
+        id_logger_text.value = value;
+    } else {
+        id_logger_text.innerHTML = value;
+    }
+}
+
+
+function js_global_thread_status(id_logger, id_logger_text) {
+
+    if (id_logger.style.display !== "flex") {
+        ajax("/th_stop", {}, function (aa) {
+            js_global_thread_status_text(id_logger_text, aa.status_msg);
+        });
+        return;
+    }
+
+    ajax("/th_status", { _: Date.now() }, function (a) {
+        js_global_thread_status_text(id_logger_text, a.status_msg);
+
+        if (a.status_code != 0) {
+            setTimeout(() => {
+                js_global_thread_status(id_logger, id_logger_text);
+            }, 2000);
+        }
+    });
+}
+
+/*
+    ==========================================================================================------------------------------------
+*/
 
 async function js_download(f) {
     try {
@@ -335,68 +417,6 @@ async function js_download(f) {
 }
 
 
-/*
-    ==========================================================================================------------------------------------
-    comment: Funcao para converter uma string de data no formato brasileiro (dd/mm/yyyy hh:mm:ss) em um objeto Date do JavaScript.
-    ==========================================================================================-------------------------------------
-*/
-
-
-function gerar_alias(nomeTabela) {
-    nomeTabela = nomeTabela.trim().toUpperCase();
-
-    // Caso tenha _
-    if (nomeTabela.includes("_")) {
-        return nomeTabela
-            .split("_")
-            .map(p => p[0])
-            .join("")
-            .substring(0, 4)
-            .toLowerCase();
-    }
-
-    // Sem _
-    let primeira = nomeTabela[0];
-
-    // Remove vogais, mas mantém a primeira letra
-    let resto = nomeTabela
-        .substring(1)
-        .replace(/[AEIOU]/g, "");
-
-    let alias = (primeira + resto)
-        .substring(0, 4);
-
-    // Se ficou pequeno, completa com o nome original
-    if (alias.length < 3) {
-        alias = nomeTabela.substring(0, 4);
-    }
-
-    return alias.toLowerCase();
-}
-
-
-function change_icon(running = null) {
-    let idx = id_login_database.selectedIndex;
-    let text = idx >= 0 ? id_login_database.options[idx].innerText : "";
-    let caption = idx >= 0 ? id_login_username.value + "@" + text : "";
-
-    if (running == null) {
-        document.title = "🔵 - AlgarSQL";
-        id_menu_db.innerHTML = "";
-        id_tree_obj.innerHTML = '';
-        id_tree_obj.index = 0;
-        return;
-    }
-    document.title = (running ? "🔴" : "🔵") + " " + caption;
-    id_menu_db.innerHTML = caption;
-}
-
-
-function js_dbtree_show() {
-    id_tree_obj.innerHTML = id_tree_obj.value ?? 'No Connection Found';
-    id_tree_obj.index = 0;
-}
-
 function js_tree_login_saved(x) {
     d = x.getAttribute("nodeInfo").split("/");
     id_login_database.selectedIndex = Array.from(id_login_database.options).findIndex(opt => opt.text === d[2]);
@@ -405,7 +425,7 @@ function js_tree_login_saved(x) {
 }
 
 
-function getStatementAtCursor(text_full, offset) {
+function get_sql_editor_on_cursor(text_full, offset) {
     function tokenize(text) {
         const tokens = [];
         let i = 0;
@@ -547,7 +567,7 @@ function get_sql_editor_portion() {
     const position = editor.getPosition();
     const offset = model.getOffsetAt(position);
 
-    return getStatementAtCursor(global_var.editorSQL.getValue(), offset - 1);
+    return get_sql_editor_on_cursor(global_var.editorSQL.getValue(), offset - 1);
 }
 
 
@@ -569,7 +589,7 @@ function get_sql_editor() {
 
 
 
-function jsExportToFile(sql, type) {
+function js_export_to_file(sql, type) {
     table_name = "";
     if (type == 0) {
         table_name = prompt("Table Name", "table_name");
@@ -591,12 +611,6 @@ function jsExportToFile(sql, type) {
 }
 
 
-/*
-    ==========================================================================================------------------------------------
-    comment: Funcoes para embelezar e formatar o codigo PL/SQL, utilizando uma chamada ao servidor para processar o código e retornar uma versão formatada, que é então exibida no editor SQL.
-    ==========================================================================================------------------------------------
-*/
-
 
 function js_format_plsql() {
     const selection = global_var.editorSQL.getSelection();
@@ -615,7 +629,6 @@ function js_format_plsql() {
             }
         ]);
     });
-
 }
 /*
     ==========================================================================================------------------------------------
@@ -649,7 +662,7 @@ function js_editor_mode_goto() {
 
 
 function js_editor_mode_open(object_name) {
-    change_icon(true);
+    changeIconStatus(true);
     ajax("/db_execute", { "action": "ddl", "object_name": object_name }, function (a) {
         if (a.status_code != 0) {
             alert(a.status_msg);
@@ -668,45 +681,36 @@ function js_editor_mode_open(object_name) {
         }
 
         id_div_compiler.style.display = 'flex';
-        change_icon(false);
+        changeIconStatus(false);
         id_find_object_form.style.display = "none";
     });
 }
 
 
+
+
+
 /*
     ==========================================================================================------------------------------------
-    comment: Funções relacionadas à execução de threads no servidor para operações longas, como o CSV Completer, 
-    e para verificar o status dessas operações.
+    comment: Funções específicas do workdata
     ==========================================================================================------------------------------------
 */
 
 
-function js_global_thread_status(id_logger, id_logger_text) {
+async function js_workdata_csv_to_sql_populate() {
+    const input = document.getElementById("id_workdata_csv_to_sql_filename");
+    const file = input.files[0];
+    const formData = new FormData();
+    formData.append("action", "csv_to_sql");
+    formData.append("firstLineTitles", id_workdata_csv_to_sql_options.value);
+    formData.append("file_data", file);
 
-    if (id_logger.style.display !== "flex") {
-        ajax("/th_stop", {}, function (aa) {
-            id_logger_text.innerHTML = aa.status_msg;
-        });
-        return;
-    }
-
-    ajax("/th_status", { _: Date.now() }, function (a) {
-        id_logger_text.innerHTML = a.status_msg;
-        if (a.status_code != 0) {
-            setTimeout(() => {
-                js_global_thread_status(id_logger, id_logger_text);
-            }, 2000);
-        }
-    });
+    ajax("/db_execute", formData, function (a) {
+        js_db_status(in_transaction = true);
+        js_global_thread_status(id_workdata_form, id_workdata_csv_to_sql_query);
+    }, null, false);
 }
 
-
-/*
-    ==========================================================================================------------------------------------
-    comment: Funções específicas do CSV Completer
-    ==========================================================================================------------------------------------
-*/
 
 function js_workdata_import_populate() {
     if (confirm('Populate workdata model with this query?')) {
@@ -732,26 +736,24 @@ function js_workdata_import_view() {
     }, null, false);
 }
 
-
-async function js_csv_completer_execute() {
-
-    const input = document.getElementById("id_csv_completer_filename");
-
+async function js_workdata_csv_completer_execute() {
+    const input = document.getElementById("id_workdata_csv_completer_filename");
     const file = input.files[0];
-    const content = await file.text();
-
     const formData = new FormData();
     formData.append("action", "csv_completer");
-    formData.append("file_data", content);
+    formData.append("file_data", file);
     formData.append("file_name", file.name);
-    formData.append("sql", id_csv_completer_query.value);
-    formData.append("first_line_titles", id_csv_completer_options.value);
+    formData.append("sql", id_workdata_csv_completer_query.value);
+    formData.append("first_line_titles", id_workdata_csv_completer_options.value);
 
     ajax("/db_execute", formData, function (a) {
         js_db_status(in_transaction = true);
-        js_global_thread_status(id_workdata_form, id_csv_completer_status);
+        js_global_thread_status(id_workdata_form, id_workdata_csv_completer_status);
     }, null, false);
 }
+
+
+
 
 function js_workdata_form() {
     id_workdata_form.style.display = "flex";
@@ -796,13 +798,8 @@ function js_templates_open_item(x) {
 }
 
 function js_template_load(node_filter = null) {
-    if (id_tree_obj.index == 0) {
-        id_tree_obj.value = id_tree_obj.innerHTML;
-    }
-
     ajax("/template", { "action": "load" }, function (a) {
         id_tree_obj.innerHTML = global_var.tree_templates.montaArvoreDados(a.templates);
-        id_tree_obj.index = 1;
 
         global_var.tree_templates.goToNode(node_filter);
 
@@ -956,18 +953,23 @@ function js_recall_sql_form() {
 */
 
 
-async function js_preferences_import_scripts() {
-    const input = document.getElementById("id_preferences_arquivos");
+async function js_preferences_list_files_download() {
+    const resposta = await fetch("/listarArquivosDownload", {
+        method: "POST",
+    });
 
-    if (input.files.length === 0) {
-        alert("Select files.");
-        return;
-    }
+    const texto = await resposta.text();
+    js_window_popup("My Files:", texto);
+}
+
+async function js_preferences_import_scripts() {
+    const arquivos = document.getElementById("id_preferences_arquivos").files;
 
     const formData = new FormData();
 
-    for (const arquivo of input.files) {
+    for (const arquivo of arquivos) {
         formData.append("arquivos", arquivo);
+        formData.append("caminhos", arquivo.webkitRelativePath);
     }
 
     const resposta = await fetch("/uploadLocalFiles", {
@@ -978,14 +980,10 @@ async function js_preferences_import_scripts() {
     const texto = await resposta.text();
 
     alert(texto);
+    document.getElementById("id_preferences_arquivos").value = "";
+    js_template_load();
 }
 
-
-function js_preferences_tnsnames() {
-    ajax("/config_get_tnsnames", {}, function (a) {
-        js_window_popup("TNSNAMES.ORA", a.tnsnames);
-    });
-}
 
 function js_preferences_form(x = "flex") {
     ajax("/config_get", {}, function (a) {
@@ -999,7 +997,6 @@ function js_preferences_form(x = "flex") {
     });
 }
 
-// Salva as preferências do usuário, enviando os dados para o servidor e atualizando a interface conforme necessário.
 function js_preferences_save() {
     r = {
         "tns": id_preferences_tns.value,
@@ -1020,18 +1017,28 @@ function js_preferences_save() {
 
 /*
     ==========================================================================================------------------------------------
+    comment: Funções relacionadas à atualização da árvore de objetos do banco de dados,
+    permitindo ao usuário visualizar e interagir com os objetos disponíveis.
+    ==========================================================================================------------------------------------
+*/
+
+function js_tree_db_load() {
+    if ( global_var.object_dbtree == null || global_var.object_dbtree == "" ) {
+        global_var.object_dbtree = 'No Connection Found';
+    }
+
+    id_tree_obj.innerHTML = global_var.object_dbtree;
+}
+
+
+/*
+    ==========================================================================================------------------------------------
     comment: Login e Logoff
     ==========================================================================================------------------------------------
 */
 
-function js_logoff_form() {
-    ajax("/db_execute", { "action": "logoff" }, function (a) {
-        change_icon();
-    });
-}
 
-
-function js_login_kill_sessions() {
+function js_connection_kill_sessions() {
     ajax("/db_execute", { "action": "db_get_my_user", "alias": id_login_database.options[id_login_database.selectedIndex].innerText }, function (a) {
         if (a.status_msg.startsWith("ERROR")) {
             alert(a.status_msg);
@@ -1046,7 +1053,7 @@ function js_login_kill_sessions() {
 }
 
 
-function js_login_change_password() {
+function js_connection_change_password() {
     ajax("/db_execute", { "action": "db_get_my_user", "alias": id_login_database.options[id_login_database.selectedIndex].innerText }, function (a) {
         if (a.status_msg.startsWith("ERROR")) {
             alert(a.status_msg);
@@ -1060,7 +1067,17 @@ function js_login_change_password() {
     });
 }
 
-function js_login_connect() {
+function js_connection_logoff() {
+    ajax("/db_execute", { "action": "logoff" }, function (a) {
+        changeIconStatus();
+        global_var.object_dbtree = "";
+        global_var.object_tables = [];
+        global_var.object_users = [];
+    });
+}
+
+
+function js_connection_login() {
     ajax("/db_execute", {
         "action" : "connect",
         "usr"    : id_login_username.value,
@@ -1070,22 +1087,23 @@ function js_login_connect() {
         "dbname" : id_login_database.options[id_login_database.selectedIndex].innerText
     }, async function (a) {
         if (a.status_code == 0) {
-            ret1 = global_var.tree_objects.montaArvoreDados(a.tree);
-            id_tree_obj.innerHTML = ret1;
-            id_tree_obj.index = 0;
+            global_var.object_dbtree = global_var.tree_objects.montaArvoreDados(a.tree);
+
+            js_tree_db_load();
+
             id_login_form.style.display = "none";
-            global_var.object_tables = a.object_tables;
-            global_var.object_users = a.object_users;
-            change_icon(false);
+            global_var.object_tables    = a.object_tables;
+            global_var.object_users     = a.object_users;
+            changeIconStatus(false);
         } else {
             alert(a.status_msg);
-            change_icon();
+            changeIconStatus();
         }
     });
 }
 
 
-function js_login_form() {
+function js_connection_form() {
     ajax("/config_get", {}, function (a) {
         id_login_form.style.display = "flex";
 
@@ -1161,8 +1179,13 @@ function js_db_grid_editrow(row, columns, columns_types) {
             input.spellcheck = false;
             td2.appendChild(input);
 
+            const td3 = document.createElement('td');
+            td3.textContent = columns_types[idx - 1];
+            td3.style.color = 'red';
+
             tr.appendChild(td1);
             tr.appendChild(td2);
+            tr.appendChild(td3);
             container.appendChild(tr);
         }
     });
@@ -1221,7 +1244,7 @@ function js_ddl_view(obj, exp = false) {
     if (obj instanceof Element) {
         object_name = obj.getAttribute("nodeInfo").replaceAll("|", "...");
     }
-    change_icon(true);
+    changeIconStatus(true);
     if (exp) {
         id_message_box_form.style.display = 'flex';
         id_message_box_text.innerHTML = "Saving DDL...";
@@ -1237,7 +1260,7 @@ function js_ddl_view(obj, exp = false) {
         } else {
             js_window_popup("DDL: " + object_name, a.ddl);
         }
-        change_icon(false);
+        changeIconStatus(false);
     });
 }
 
@@ -1250,7 +1273,7 @@ function js_ddl_view(obj, exp = false) {
 
 function js_db_execute_proc(obj) {
     ajax("/db_execute", { "action": "test_procedure", "object_name": obj }, function (a) {
-        js_window_popup("TEST PROCEDURE", a.status_msg);
+        js_window_popup("TEST PROCEDURE: " + obj, a.status_msg);
     });
 }
 
@@ -1272,11 +1295,17 @@ function js_db_execute() {
         return;
     }
 
-    change_icon(true);
+    changeIconStatus(true);
     global_var.tm_elapsed.start();
     showMemoArea("Running...");
 
-    ajax("/db_execute", { "action": "execute", "sql": sql }, function (a) {
+    db_execute_params = { 
+        "action": "execute", 
+        "sql": sql, 
+        "dbms_output_status": id_view_sessions_dbms_output.value
+    };
+
+    ajax("/db_execute", db_execute_params , function (a) {
         global_var.tm_elapsed.stop();
 
         global_var.last_output = toSingleTable({
@@ -1287,7 +1316,7 @@ function js_db_execute() {
 
         if (a.status_code != 0) {
             showMemoArea(global_var.last_output);
-            change_icon(false);
+            changeIconStatus(false);
             return;
         }
 
@@ -1301,20 +1330,20 @@ function js_db_execute() {
             js_db_status(in_transaction = true);
             playBip();
         }
-        change_icon(false);
+        changeIconStatus(false);
     }, function (error) {
         global_var.tm_elapsed.stop();
         alert(error);
-        change_icon(false);
+        changeIconStatus(false);
     });
 }
 
 
 function js_db_stop() {
     ajax("/db_execute", { "action": "stop", }, function (a) {
-        change_icon(false);
+        changeIconStatus(false);
     }, function (error) {
-        change_icon(false);
+        changeIconStatus(false);
     });
 }
 
@@ -1367,7 +1396,7 @@ function js_db_describe() {
     if (global_var.object_tables.includes(obj.toUpperCase())) {
         ajax("/db_execute", { "action": "describe", "object_name": obj },
             function (a) {
-                js_window_popup("DESCRIBE: " + obj, a.describe, 'text/html');
+                js_window_popup("DESCRIBE: " + obj, a.describe);
             }
         );
     } else {
@@ -1377,7 +1406,7 @@ function js_db_describe() {
 }
 
 function js_db_fetch50(grid) {
-    change_icon(true);
+    changeIconStatus(true);
     ajax("/db_execute", { "action": "fetch", }, function (a) {
         if (a.data.length > 0) {
             grid.dados = grid.dados.concat(a.data);
@@ -1386,18 +1415,18 @@ function js_db_fetch50(grid) {
         } else {
             grid.btnNext.disabled = true;
         }
-        change_icon(false);
+        changeIconStatus(false);
     });
 }
 
 function js_db_fetch(append = false) {
     if (append == false) {
-        change_icon(true);
+        changeIconStatus(true);
         id_message_box_form.style.display = "flex";
     }
     else {
         if (id_message_box_form.style.display != "flex") {
-            change_icon(false);
+            changeIconStatus(false);
             global_var.grid_query.desenharPaginacao();
             return
         }
@@ -1409,12 +1438,12 @@ function js_db_fetch(append = false) {
             id_message_box_text.innerHTML = global_var.grid_query.dados.length + " records fetched.";
             js_db_fetch(true);
         } else {
-            change_icon(false);
+            changeIconStatus(false);
             id_message_box_form.style.display = "none";
             global_var.grid_query.desenharPaginacao();
         }
     }, function (error) {
-        change_icon(false);
+        changeIconStatus(false);
     });
 }
 
@@ -1430,7 +1459,7 @@ function js_db_fetch(append = false) {
 */
 
 
-function createEditorSQL(sql_autostart) {
+function js_window_create_editor_sql(sql_autostart) {
     return new Promise((resolve) => {
         require.config({
             paths: { vs: "https://unpkg.com/monaco-editor@0.55.1/min/vs" }
@@ -1508,7 +1537,7 @@ function createEditorSQL(sql_autostart) {
                                 n + (
                                     in_list_table
                                         ? ""
-                                        : " " + gerar_alias(n)
+                                        : " " + generateAlias(n)
                                 )
                         };
                     });
@@ -1609,7 +1638,7 @@ function createEditorSQL(sql_autostart) {
 
 
 
-function prepareSpliter() {
+function js_window_spliter() {
     const vsplit = document.getElementById("vsplit");
     const sidebar = document.querySelector(".sidebar");
 
@@ -1638,14 +1667,13 @@ function prepareSpliter() {
 
 
 
-async function configuraAutoStart(configBip) {
+async function js_window_autostart(configBip) {
     var sql_autostart = null;
 
     if (window.location.href.indexOf("?template") >= 0) {
-        sql_autostart = window.opener.global_var.tmp_template_code;
+        sql_autostart                   = window.opener.global_var.tmp_template_code;
         id_menu_template_name.innerText = window.opener.global_var.tmp_template_name;
-        id_tree_obj.innerHTML = window.opener.id_tree_obj.innerHTML;
-        id_tree_obj.index = 1;
+        id_tree_obj.innerHTML           = window.opener.id_tree_obj.innerHTML;
     }
 
     if (window.location.href.indexOf("?openfile") >= 0) {
@@ -1655,6 +1683,7 @@ async function configuraAutoStart(configBip) {
     global_var = {
         object_tables: [],
         object_users: [],
+        object_dbtree: "",
         session_id: Date.now().toString(),
         tm_elapsed: new TTimer(function () {
             id_menu_stop.disabled = false;
@@ -1668,7 +1697,7 @@ async function configuraAutoStart(configBip) {
                 id_menu_timer.innerHTML = e;
             }
         ),
-        grid_query: new TGrid("id_grid_dados", { "fetch": true, "export": true, "edit": true }),
+        grid_query: new TGrid("id_grid_dados", { "fetch": true, "export": true, "edit": true, "sorter": true }),
         grid_find_objects: new TGrid("id_find_object_grid"),
         grid_view_sessions: new TGrid("id_view_sessions_grid"),
         grid_recall_sql: new TGrid("id_recall_sql_grid"),
@@ -1677,7 +1706,7 @@ async function configuraAutoStart(configBip) {
         tree_objects: new TreeView('obj'),
         tree_templates: new TreeView('tem'),
         config_loaded: false,
-        editorSQL: await createEditorSQL(sql_autostart),
+        editorSQL: await js_window_create_editor_sql(sql_autostart),
         bip: configBip,
         last_output: ""
     };
@@ -1690,13 +1719,13 @@ async function configuraAutoStart(configBip) {
     global_var.tree_templates.endNodeText = "nodeValue.split('|').at(-1)";
 
 
-    prepareSpliter();
+    js_window_spliter();
 
 
     window.addEventListener("beforeunload", function (e) {
         localStorage.setItem('F5-CONTENT', global_var.editorSQL.getValue());
         localStorage.setItem('F5-TEMPLATE', id_menu_template_name.innerText);
-        js_logoff_form();
+        js_connection_logoff();
         e.preventDefault();
         e.returnValue = "";
     });
@@ -1710,7 +1739,7 @@ async function configuraAutoStart(configBip) {
         id_login_password.value = window.opener.id_login_password.value;
         id_login_database.value = window.opener.id_login_database.value;
         id_login_direct.value = window.opener.id_login_direct.value;
-        js_login_connect();
+        js_connection_login();
     }
 
 
@@ -1733,8 +1762,11 @@ async function configuraAutoStart(configBip) {
 
 
 
-function js_window_popup(name, content, tp = 'text/plain') {
-    page = `<style>
+function js_window_popup(name, content, tp = 'HTML') {
+    page = `<html>
+            <head>
+                <script src="/js/funcs.js"></script>
+              <style>
                 html,
                 body {
                     margin: 0;
@@ -1760,27 +1792,34 @@ function js_window_popup(name, content, tp = 'text/plain') {
                 th {
                     background-color: #f0f0f0;
                 }
-        </style>    
+          </style>    
+        </head>
         <body>
+           <H2><title></H2>
+           <hr>
            <pre><xxxx></pre>
         </body>
+        </html>
     `;
-    blob = new Blob([content], { type: tp });
 
-    if ( name.includes("BLOB") ) {
+    if ( tp.toUpperCase() == "HTML" ) {
+        x = window.open('','FILES');
+        x.document.write( page.replaceAll('<xxxx>', content).replaceAll('<title>', name) );
+        return x;
+    }
+
+
+    if ( tp.toUpperCase() == "BLOB" ) {
+        blob = new Blob([content], { type: tp });
         tp    = detectMimeType(content);
         bytes = Uint8Array.from(atob(content), c => c.charCodeAt(0)); 
         blob = new Blob([bytes], { type: tp });
+        x = window.open(URL.createObjectURL(blob), name);
+        return x
     }
-    if ( tp.includes("html") ) {
-        blob = new Blob([page.replaceAll('<xxxx>', content)], { type: tp });;
-    }
-    x = window.open(URL.createObjectURL(blob), name);
+
     return x;
 }
-
-
-
 
 
 

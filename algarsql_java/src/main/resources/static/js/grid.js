@@ -5,9 +5,10 @@
 */
 
 class TGrid {
-    constructor(idTable, options = { "fetch": false, "edit": false, "export": false }) {
+    constructor(idTable, options = { "fetch": false, "edit": false, "export": false, "sorter": false }) {
         this.idTable = idTable;
         this.options = options;
+        this.order_type = 1; // 1 = crescente, 0 = decrescente
         this.fetch_on_next_button = false;
         this.tabela = document.getElementById(this.idTable);
         this.pager = document.getElementById(this.idTable + "_pager");
@@ -126,6 +127,49 @@ class TGrid {
         }
     }
 
+    ordenarMatriz(coluna_idx) {
+        const tipo = this.columns_types[coluna_idx-1].toLowerCase();
+        const name = this.columns[coluna_idx];
+
+        this.dados = [...this.dados].sort((a, b) => {
+
+            let v1 = a[name];
+            let v2 = b[name];
+
+            if (v1 == null) return 1;
+            if (v2 == null) return -1;
+
+            switch (tipo) {
+                case "number":
+                    v1 = Number(v1);
+                    v2 = Number(v2);
+                    break;
+
+                case "date":
+                    v1 = new Date(v1).getTime();
+                    v2 = new Date(v2).getTime();
+                    break;
+
+                case "string":
+                default:
+                    if (this.order_type == 1) {
+                        return String(v1).localeCompare(String(v2),"pt-BR",{ sensitivity: "base", numeric: true });
+                    } else {
+                        return String(v2).localeCompare(String(v1),"pt-BR",{ sensitivity: "base", numeric: true });
+                    }
+            }
+
+            if (this.order_type == 1) {
+                return v1 - v2;
+            } else {
+                return v2 - v1; 
+            }
+        });
+
+        this.desenharTabela();
+        this.order_type = 1 - this.order_type; // Alterna entre 1 e 0 para ordem crescente/decrescente
+    }
+
     selectCell(td, ctrlKey) {
         if (!ctrlKey) {
             this.tabela
@@ -147,10 +191,28 @@ class TGrid {
         const headerRow = thead.insertRow();
         this.columns.forEach( (c, colIndex) => {
             const th = document.createElement("th");
-            th.textContent = c;
-            th.selected    = false;
-            th.onclick = () => this.selectColumn(colIndex, th);
-            th.style.cursor = 'pointer';
+            th.textContent    = c;
+            th.selected       = false;
+            th.onclick        = () => this.selectColumn(colIndex, th);
+            th.style.cursor   = 'pointer';
+
+            if ( colIndex > 0 && this.options.sorter ) {
+                th.style.paddingLeft         = '25px';
+                const button_order           = document.createElement('input');
+                button_order.type            = 'button';
+                button_order.value           = '⇅';
+                button_order.style.position  = 'absolute';
+                button_order.style.left      = '5px';
+                button_order.style.top       = '50%';
+                button_order.style.transform = 'translateY(-50%)';
+                button_order.style.margin    = '0px';
+                button_order.onclick         = (e) => {
+                    e.stopPropagation();
+                    this.ordenarMatriz(colIndex);
+                };
+                th.appendChild(button_order);                    
+            }
+
             headerRow.appendChild(th);
             if (colIndex > 0) {
                 const rs = document.createElement("div");
@@ -219,7 +281,7 @@ class TGrid {
                     link.href = '#';
                     link.onclick = (e) => {
                         e.preventDefault(); 
-                        js_window_popup('VIEW CELL - ' + this.columns_types[idx_td], td.value)
+                        js_window_popup('VIEW CELL', td.value, this.columns_types[idx_td].includes("BLOB") ? "BLOB": "HTML")
                     };
                     td.appendChild(link);                    
                 }
@@ -302,7 +364,7 @@ class TGrid {
                 if ( txt == "copy" ) {
                     btn.onclick = () => this.copiarSelecionados();
                 } else {
-                    btn.onclick = () => jsExportToFile(this.sql, i);
+                    btn.onclick = () => js_export_to_file(this.sql, i);
                 }
                 this.pager.appendChild(btn);
             });

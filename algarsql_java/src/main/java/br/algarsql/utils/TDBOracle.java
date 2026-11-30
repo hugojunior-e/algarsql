@@ -3,17 +3,21 @@ package br.algarsql.utils;
 import java.sql.Blob;
 import java.sql.CallableStatement;
 import java.sql.Clob;
-import java.sql.PreparedStatement;
 import java.sql.ResultSet;
+import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
+
+import br.algarsql.to.DBRecord;
 import oracle.jdbc.OracleConnection;
 import oracle.jdbc.OracleTypes;
 
 public class TDBOracle extends DATABASE {
+
+    public static final String C_ORACLE_PROCEDURE_TEST = "DECLARE\n%s\nBEGIN\n  %s\n  (\n%s\n  );\n%s\nEND;";
 
     public static final String C_ORACLE_SELECT = "{ call user_exec.pc_exec_dml.pr_exec_select(?, ?) }";
 
@@ -84,7 +88,6 @@ public class TDBOracle extends DATABASE {
 
     public static final String C_ORACLE_START = """
             begin
-              dbms_output.enable(100000);
               DBMS_APPLICATION_INFO.SET_CLIENT_INFO('ALGAR SQL');
             end;
             """;
@@ -96,51 +99,81 @@ public class TDBOracle extends DATABASE {
                     lines      DBMS_OUTPUT.CHARARR;
                 BEGIN
                     DBMS_OUTPUT.get_lines(lines, l_data_qtd);
-
-                    FOR x IN lines.FIRST .. lines.LAST
-                    LOOP
-                      p_ret := p_ret || lines(x) || chr(10);
-                    END LOOP;
+                    if lines.FIRST is not null then
+                        FOR x IN lines.FIRST .. lines.LAST
+                        LOOP
+                        p_ret := p_ret || lines(x) || chr(10);
+                        END LOOP;
+                    end if;
 
                     :retorno := p_ret;
                 END;
             """;
 
     public static final String C_ORACLE_TREE = """
-                SELECT OWNER , OBJECT_TYPE , OBJECT_NAME
-                  FROM ALL_OBJECTS
-                 WHERE OBJECT_TYPE IN ('PROCEDURE', 'TABLE', 'VIEW', 'FUNCTION', 'TRIGGER', 'MATERIALIZED VIEW', 'PACKAGE', 'TRIGGER')
-                   AND OWNER not in ( 'SYSTEM', 'SYS',
+                SELECT T.OWNER , 
+                       
+                       CASE
+                           WHEN M.MVIEW_NAME IS NOT NULL THEN 'MATERIALIZED VIEW'
+                           ELSE T.OBJECT_TYPE
+                       END AS OBJECT_TYPE,
+
+                       T.OBJECT_NAME
+                  FROM ALL_OBJECTS T
+                  LEFT JOIN ALL_MVIEWS M ON ( M.OWNER = T.OWNER  AND M.MVIEW_NAME = T.OBJECT_NAME )
+                 WHERE T.OBJECT_TYPE IN ('PROCEDURE', 'TABLE', 'VIEW', 'FUNCTION', 'TRIGGER', 'MATERIALIZED VIEW', 'PACKAGE', 'TRIGGER')
+                   AND T.OWNER not in ( 'SYSTEM', 'SYS',
                         'ORDDATA', 'FLOWS_FILES', 'APEX_030200', 'APEX_040200', 'APEX_PUBLIC_USER', 'OLAPSYS', 'QUEST', 'OUTLN', 'RMAN', 'XDB', 'C##CLOUD$SERVICE', 'ANONYMOUS',
                         'APPQOSSYS', 'AUDSYS', 'CTXSYS', 'DBSFWUSER', 'DBSNMP', 'DIP', 'DMSYS', 'DVF', 'DVSYS', 'DUMMY', 'EXFSYS', 'GGSYS', 'GSMADMIN_INTERNAL', 'GSMCATUSER', 'GSMUSER', 'LBACSYS',
                         'MDDATA', 'MDSYS', 'MGMT_VIEW', 'OJVMSYS', 'OLAPSYS', 'ORACLE_OCM', 'ORDDATA', 'ORDPLUGINS', 'ORDSYS', 'OUTLN', 'REMOTE_SCHEDULER_AGENT', 'SI_INFORMTN_SCHEMA', 'SCOTT',
                         'SYS$UMF', 'SYSBACKUP', 'SYSDG', 'SYSKM', 'SYSMAN', 'SYSRAC', 'TSMSYS', 'WMSYS', 'XDB', 'XS$NULL', 'OWBSYSOWBSYS_AUDIT', 'SPATIAL_WFS_ADMIN_USR', 'SPATIAL_CSW_ADMIN_USR',
                         'OWBSYS', 'OWBSYS_AUDIT', 'SPATIAL_WFS_ADMIN_USR', 'SPATIAL_CSW_ADMIN_USR')
-                order by OWNER,OBJECT_TYPE,OBJECT_NAME
+                order by T.OWNER,T.OBJECT_TYPE,T.OBJECT_NAME
             """;
 
     public static final String C_ORACLE_FIND_OBJECT = """
             SELECT * FROM
             (
-               SELECT owner,
-                      object_name,
-                      object_type,
+               SELECT T.owner,
+                      T.object_name,
+                       CASE
+                           WHEN M.MVIEW_NAME IS NOT NULL THEN 'MATERIALIZED VIEW'
+                           ELSE T.OBJECT_TYPE
+                       END AS OBJECT_TYPE,
                       'by name' method
-                 FROM ALL_OBJECTS
+                 FROM ALL_OBJECTS T
+                LEFT JOIN ALL_MVIEWS M ON ( M.OWNER = T.OWNER  AND M.MVIEW_NAME = T.OBJECT_NAME ) 
                 WHERE 1=<3>
                   AND OBJECT_NAME LIKE upper('<1>')
                   AND OBJECT_TYPE NOT IN ('SYNONYM')
                 order by owner,object_type,object_name
-             )
-             union
-             select * from
-             (
-               SELECT s.owner, s.name, s.type, 'by code' method FROM all_source s
-               WHERE 2=<3>
-               AND s.name LIKE upper('<1>')
-               AND upper(s.text) LIKE upper('%<2>%')
-               group by s.owner, s.name, s.type
-             )
+            )
+            union
+            SELECT * FROM
+            (
+               SELECT T.owner,
+                      T.PACKAGE_NAME,
+                      'PACKAGE' AS OBJECT_TYPE,
+                      OBJECT_NAME || ' into package' method
+                 FROM all_arguments T
+                WHERE 1=<3>
+                  AND OBJECT_NAME LIKE upper('<1>')
+                  AND PACKAGE_NAME IS NOT NULL
+                order by owner,object_name
+            )                
+            union
+            select * from
+            (
+               SELECT s.owner, 
+                      s.name, 
+                      s.type, 
+                      'into source' method 
+                 FROM all_source s
+                WHERE 2=<3>
+                  AND s.name LIKE upper('<1>')
+                  AND upper(s.text) LIKE upper('%<2>%')
+                group by s.owner, s.name, s.type
+            )
              """;
 
     public static final String C_ORACLE_ALL_TAB_COLUMNS = """
@@ -162,7 +195,7 @@ public class TDBOracle extends DATABASE {
                     x.program,
                     x.sql_id,
                     x.client_info,
-            sql_fulltext
+                    sql_fulltext
             FROM   sys.v_$sqlarea sqlarea, sys.v_$session x
             WHERE  x.sql_hash_value = sqlarea.hash_value(+)
             and x.sql_address = sqlarea.address(+)
@@ -204,7 +237,7 @@ public class TDBOracle extends DATABASE {
 
     public static final String C_ORACLE_DML = """
             begin
-              :ddl := user_exec.PC_EXEC_DML.f_get_ddl( '<1>' , '<2>', '<3>')
+              :ddl := user_exec.PC_EXEC_DML.f_get_ddl( '<1>', '<2>', '<3>')
                         ||
                       case when '<1>'  = 'PACKAGE' then
                             '<end_package_spec>' || user_exec.PC_EXEC_DML.f_get_ddl( 'PACKAGE BODY', '<2>', '<3>')
@@ -315,14 +348,15 @@ public class TDBOracle extends DATABASE {
 
     @Override
     protected void pingConnection() {
-        try {
-            OracleConnection oc = global_con.unwrap(OracleConnection.class);
-            global_con.isValid(3);
-            if (oc.pingDatabase() != OracleConnection.DATABASE_OK) {
-                throw new Exception("Connection lost.");
+        if ( !getDbInExecution() ) {
+            try {
+                Statement st = getDBConnection().createStatement();
+                ResultSet rs = st.executeQuery("SELECT * FROM DUAL");
+                rs.next();
+                rs.close();
+                st.close();
+            } catch (Exception e) {
             }
-        } catch (Exception e) {
-            connectDatabase();
         }
     }
 
@@ -332,23 +366,18 @@ public class TDBOracle extends DATABASE {
 
     @Override
     public void afterConnect() throws Exception {
-        global_con.createStatement().execute(C_ORACLE_START);
-        global_con.setAutoCommit(false);
+        getDBConnection().createStatement().execute(C_ORACLE_START);
+        getDBConnection().setAutoCommit(false);
 
         this.sql_session = C_ORACLE_SESSIONS_ORA;
-        if (this.db_is_direct == false) {
-            this.executeSelect(
-                    "SELECT OWNER FROM ALL_VIEWS WHERE VIEW_NAME = 'VW_SESSIONS' ORDER BY 1",
-                    false, -2);
-            if (this.status_code == 0 && global_rs != null) {
-                if (global_rs.next()) {
-                    this.sql_session = C_ORACLE_SESSIONS_ALGAR.replace("<TABELA>",
-                            global_rs.getString(1) + ".VW_SESSIONS");
-                }
-            } else {
-                this.db_is_direct = false;
-            }
+
+        java.sql.Statement st = getDBConnection().createStatement();
+        java.sql.ResultSet rs = st.executeQuery("SELECT OWNER || '.' || VIEW_NAME FROM ALL_VIEWS WHERE VIEW_NAME = 'VW_SESSIONS' ORDER BY OWNER");
+        if ( rs.next() ) {
+            this.sql_session = C_ORACLE_SESSIONS_ALGAR.replace("<TABELA>", rs.getString(1));
         }
+        rs.close();
+        st.close();
     }
 
     // =========================================================================
@@ -357,10 +386,10 @@ public class TDBOracle extends DATABASE {
 
     @Override
     public void afterExecuteStatement() throws Exception {
-        try (CallableStatement cs = global_con.prepareCall(C_ORACLE_DBMS)) {
+        try (CallableStatement cs = getDBConnection().prepareCall(C_ORACLE_DBMS)) {
             cs.registerOutParameter(1, OracleTypes.VARCHAR);
             cs.execute();
-            this.db_dbms = cs.getString(1);
+            setDbmsOutput( cs.getString(1) );
         }
     }
 
@@ -369,9 +398,9 @@ public class TDBOracle extends DATABASE {
     // =========================================================================
 
     @Override
-    public void executeStatementBySecurity(String p_sql, boolean logger, Object[] p_bind_values)  throws Exception {
-        if (p_bind_values != null && p_bind_values.length > 0) {
-            CallableStatement cs1 = global_con.prepareCall(C_ORACLE_BIND_PREPARE);
+    public void executeStatementBySecurity(String p_sql, boolean logger, List<DBRecord> p_bind_values)  throws Exception {
+        if (p_bind_values != null && p_bind_values.size() > 0) {
+            CallableStatement cs1 = getDBConnection().prepareCall(C_ORACLE_BIND_PREPARE);
             cs1.setString(1, p_sql);
             cs1.registerOutParameter(2, OracleTypes.INTEGER);
             cs1.registerOutParameter(3, OracleTypes.VARCHAR);
@@ -380,17 +409,15 @@ public class TDBOracle extends DATABASE {
             status_msg = cs1.getString(3);
             cs1.close();
 
-            if (status_code != 0) {
+            if (status_code != STATUS_CODE_SUCC) {
                 return;
             }
 
-            for (int i = 0; i < p_bind_values.length; i++) {
+            for ( DBRecord rec : p_bind_values ) {
                 String var_name = "p_str";
                 int var_idx = 1;
-                @SuppressWarnings("unchecked")
-                HashMap<String, Object> reg = (HashMap<String, Object>) p_bind_values[i];
-                String fn = reg.get("name").toString();
-                Object fv = reg.get("value");
+                String fn = rec.getFieldName();
+                Object fv = rec.getFieldValue();
 
                 if (fv instanceof java.sql.Clob) {
                     var_name = "p_clob";
@@ -402,7 +429,7 @@ public class TDBOracle extends DATABASE {
                     var_name = "p_date";
                     var_idx = 2;
                 }
-                cs1 = global_con.prepareCall(String.format(C_ORACLE_BIND_VAR, var_name));
+                cs1 = getDBConnection().prepareCall(String.format(C_ORACLE_BIND_VAR, var_name));
                 cs1.setString(1, fn);
                 cs1.setInt(2, var_idx);
                 cs1.setObject(3, fv);
@@ -411,7 +438,7 @@ public class TDBOracle extends DATABASE {
 
             }
 
-            cs1 = global_con.prepareCall(C_ORACLE_BIND_EXECUTE);
+            cs1 = getDBConnection().prepareCall(C_ORACLE_BIND_EXECUTE);
             cs1.registerOutParameter(1, OracleTypes.INTEGER);
             cs1.registerOutParameter(2, OracleTypes.VARCHAR);
             cs1.execute();
@@ -420,7 +447,7 @@ public class TDBOracle extends DATABASE {
             cs1.close();
 
         } else {
-            CallableStatement cs1 = global_con.prepareCall(C_ORACLE_EXEC);
+            CallableStatement cs1 = getDBConnection().prepareCall(C_ORACLE_EXEC);
             cs1.registerOutParameter(2, OracleTypes.INTEGER);
             cs1.registerOutParameter(3, OracleTypes.VARCHAR);
 
@@ -441,25 +468,27 @@ public class TDBOracle extends DATABASE {
 
     @Override
     public String extractDDL(String owner, String type, String name) {
-        this.prepareVars("", false);
+        this.prepareVars("", false, null);
         String ret = "";
         try {
+            this.setDbInExecution(true);
             String sql = C_ORACLE_DML;
-            if (db_is_direct) {
+            if ( this.getDbDirect() ) {
                 sql = C_ORACLE_DML_DIRECT;
             }
 
-            CallableStatement ps1 = global_con
-                    .prepareCall(sql.replaceAll("<1>", type).replaceAll("<2>", owner).replaceAll("<3>", name));
+            CallableStatement ps1 = getDBConnection().prepareCall(sql.replaceAll("<1>", type).replaceAll("<2>", owner).replaceAll("<3>", name));
             ps1.registerOutParameter(1, java.sql.Types.CLOB);
             ps1.execute();
-            status_code = 0;
+            status_code = STATUS_CODE_SUCC;
             status_msg = "Sucess";
             ret = ps1.getString(1);
             ps1.close();
         } catch (Exception e) {
-            status_code = -1;
+            status_code = STATUS_CODE_ERR;
             status_msg = e.getMessage();
+        } finally {
+            this.setDbInExecution(false);
         }
         return ret;
     }
@@ -476,33 +505,38 @@ public class TDBOracle extends DATABASE {
             String v_name = "%";
             String v_owner = "%";
             String v_package = "-";
+            String v_name_full = "";
 
             if (dat.length == 1) {
                 v_name = dat[0];
+                v_name_full = v_name;
             }
 
             if (dat.length == 2) {
                 v_owner = dat[0];
                 v_name = dat[1];
+                v_name_full = v_owner + "." + v_name;
             }
 
             if (dat.length > 2) {
                 v_owner = dat[0];
                 v_package = dat[1];
                 v_name = dat[2];
+                v_name_full = v_owner + "." + v_package + "." + v_name;
             }
 
             String sql = String.format(C_ORACLE_PROCEDURE_ARGS, v_owner, v_name, v_package);
-            this.executeSelect(sql, false, -2);
+            this.executeSelect(sql, false, FETCH_ALL);
+            this.setDbInExecution(true);
 
             List<String> decls = new ArrayList<>();
             List<String> params = new ArrayList<>();
             List<String> prints = new ArrayList<>();
 
-            while (global_rs.next()) {
-                String arg_name = global_rs.getString(1);
-                String data_type = global_rs.getString(3);
-                String in_out = global_rs.getString(4);
+            for ( Map<String, Object> info : this.col_data ) {
+                String arg_name = info.get("ARGUMENT_NAME").toString();
+                String data_type = info.get("DATA_TYPE").toString();
+                String in_out = info.get("IN_OUT").toString();
 
                 String v = "v_" + arg_name.toLowerCase();
                 String t;
@@ -518,24 +552,22 @@ public class TDBOracle extends DATABASE {
                 }
 
                 decls.add(String.format("%-40s %s", v, t));
-                params.add(arg_name + " => " + v);
+                params.add( String.format("    %-40s", arg_name)  + " => " + v );
 
                 if (in_out != null && in_out.contains("OUT")) {
-                    prints.add("DBMS_OUTPUT.PUT_LINE('" + arg_name + "=' || " + v + ");");
+                    prints.add("  DBMS_OUTPUT.PUT_LINE('" + arg_name + "=' || " + v + ");");
                 }
             }
-            global_rs.close();
 
             String decl_block = String.join("\n", decls);
             String param_block = String.join(",\n", params);
             String print_block = String.join("\n", prints);
-            return """
-                    DECLARE
-                    """ + "\n" + decl_block + "\nBEGIN\n  " + v_owner + "." + v_name + "\n  (\n"
-                    + param_block + "\n  );\n" + print_block + "\nEND;";
+            return String.format(C_ORACLE_PROCEDURE_TEST, decl_block, v_name_full, param_block, print_block);
 
         } catch (Exception e) {
             return e.getMessage();
+        } finally {
+            this.setDbInExecution(false);
         }
     }
 
@@ -548,17 +580,17 @@ public class TDBOracle extends DATABASE {
         String ret = "";
 
         String sql = String.format(C_ORACLE_TABLE_DESCRIBE_COLS, p_object_name);
-        this.executeSelect(sql, false, -1);
+        this.executeSelect(sql, false, FETCH_ALL);
         ret += "<h3>Table Columns</h3>";
         ret += Utils.htmlTable(this.col_names, this.col_data);
 
         sql = String.format(C_ORACLE_TABLE_INDEXES, p_object_name);
-        this.executeSelect(sql, false, -1);
+        this.executeSelect(sql, false, FETCH_ALL);
         ret += "<h3>Table Indexes</h3>";
         ret += Utils.htmlTable(this.col_names, this.col_data);
 
         sql = String.format(C_ORACLE_TABLE_DESCRIBE_PROP, p_object_name);
-        this.executeSelect(sql, false, -1);
+        this.executeSelect(sql, false, FETCH_ALL);
 
         List<Map<String, Object>> col_prop = new ArrayList<>();
         for (Map<String, Object> linha : this.col_data) {
@@ -584,30 +616,19 @@ public class TDBOracle extends DATABASE {
         global_tree_tables = new ArrayList<>();
         TreeSet<String> users = new TreeSet<>();
 
-        try {
-            this.executeSelect(C_ORACLE_TREE, false, -2);
+        this.executeSelect(C_ORACLE_TREE, false, FETCH_ALL);
 
-            while (global_rs.next()) {
+        for ( Map<String, Object> info : this.col_data ) {
+            String owner = info.get("OWNER").toString();
+            String type = info.get("OBJECT_TYPE").toString();
+            String name = info.get("OBJECT_NAME").toString();
 
-                String owner = global_rs.getString("OWNER");
-                String type = global_rs.getString("OBJECT_TYPE");
-                String name = global_rs.getString("OBJECT_NAME");
+            sb.append(owner).append('|').append(type).append('|').append(name).append('\n');
 
-                sb.append(owner)
-                        .append('|')
-                        .append(type)
-                        .append('|')
-                        .append(name)
-                        .append('\n');
-
-                if ("TABLE".equals(type) || "VIEW".equals(type)) {
-                    global_tree_tables.add(name);
-                    users.add(owner);
-                }
+            if ("TABLE".equals(type) || "VIEW".equals(type)) {
+                global_tree_tables.add(name);
+                users.add(owner);
             }
-
-        } catch (Exception e) {
-            // tratar
         }
 
         global_tree_str = sb.toString();
@@ -623,15 +644,15 @@ public class TDBOracle extends DATABASE {
         String ret = "";
 
         try {
-            global_con.createStatement().executeUpdate("DELETE FROM PLAN_TABLE");
-            global_con.createStatement().executeUpdate("EXPLAIN PLAN FOR\n" + p_sql);
+            this.executeStatement("DELETE FROM PLAN_TABLE", false, null);
+            this.executeStatement("EXPLAIN PLAN FOR\n" + p_sql, false, null);
+
             String sql = "SELECT PLAN_TABLE_OUTPUT FROM TABLE(DBMS_XPLAN.DISPLAY())";
-            PreparedStatement ps = global_con.prepareStatement(sql);
-            ResultSet rs2 = ps.executeQuery();
-            while (rs2.next()) {
-                ret = ret + rs2.getString(1) + "\n";
+
+            this.executeSelect(sql, false, FETCH_ALL);
+            for (Map<String, Object> info : this.col_data) {
+                ret = ret + info.get("PLAN_TABLE_OUTPUT") + "\n";
             }
-            ps.close();
 
         } catch (Exception e) {
             ret = e.toString();
@@ -646,7 +667,7 @@ public class TDBOracle extends DATABASE {
 
     @Override
     public void allErrors(String object_owner, String object_name) {
-        this.executeSelect(String.format(C_ORACLE_ALL_ERRORS, object_owner, object_name), false, -1);
+        this.executeSelect(String.format(C_ORACLE_ALL_ERRORS, object_owner, object_name), false, FETCH_ALL);
     }
 
     // =========================================================================
@@ -660,7 +681,7 @@ public class TDBOracle extends DATABASE {
                 .replaceAll("<2>", code_text)
                 .replaceAll("<3>", code_text.length() < 3 ? "1" : "2");
 
-        this.executeSelect(sql, false, -1);
+        this.executeSelect(sql, false, FETCH_ALL);
     }
 
     // =========================================================================
@@ -669,13 +690,13 @@ public class TDBOracle extends DATABASE {
 
     @Override
     public void filterTableColumns(String type_object, String type_filter) {
-        this.prepareVars("", false);
+        this.prepareVars("", false, null);
         String sql = String.format(C_ORACLE_ALL_TABLES_COLUMNS, type_filter);
 
         if (type_object.contains("TABLE")) {
             sql = String.format(C_ORACLE_ALL_TAB_COLUMNS, type_filter);
         }
-        this.executeSelect(sql, false, -1);
+        this.executeSelect(sql, false, FETCH_ALL);
     }
 
     // =========================================================================
@@ -684,7 +705,7 @@ public class TDBOracle extends DATABASE {
 
     @Override
     public ResultSet executeSelectBySecurity(String sql) throws Exception {
-        CallableStatement cs = global_con.prepareCall(C_ORACLE_SELECT);
+        CallableStatement cs = getDBConnection().prepareCall(C_ORACLE_SELECT);
         cs.setString(1, sql);
         cs.registerOutParameter(2, OracleTypes.CURSOR);
         cs.execute();
@@ -697,7 +718,7 @@ public class TDBOracle extends DATABASE {
 
     @Override
     public Object createBinaryObject(Object data, boolean is_blob) throws Exception {
-        OracleConnection oc = global_con.unwrap(OracleConnection.class);
+        OracleConnection oc = getDBConnection().unwrap(OracleConnection.class);
 
         if (is_blob) {
             Blob blob = oc.createBlob();
@@ -718,7 +739,7 @@ public class TDBOracle extends DATABASE {
     @Override
     public void stopExecution() {
         try {
-            OracleConnection oc = global_con.unwrap(OracleConnection.class);
+            OracleConnection oc = getDBConnection().unwrap(OracleConnection.class);
             oc.cancel();
             this.status_stop_count++;
             if (this.status_stop_count > 3) {
@@ -726,6 +747,16 @@ public class TDBOracle extends DATABASE {
             }
         } catch (Exception ignored) {
             ignored.printStackTrace();
-        }        
+        }
+    }
+
+    // =========================================================================
+    // enableDbmsOutput
+    // =========================================================================
+
+    @Override
+    public void enableDbmsOutput(boolean status) throws Exception {
+        String SQL = "BEGIN " + ( status ? "DBMS_OUTPUT.ENABLE(NULL);" : "DBMS_OUTPUT.DISABLE;" ) + " END;";
+        this.executeStatement(SQL, false, null);
     }    
 }

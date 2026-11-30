@@ -9,44 +9,57 @@ import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.text.SimpleDateFormat;
-import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import br.algarsql.to.DBRecord;
+
 public abstract class DATABASE {
+
+    public final static int  FETCH_ALL  = -1;
+    public final static int  FETCH_NONE = -2;
+
+    public final static int  STATUS_CODE_SUCC  = 0;
+    public final static int  STATUS_CODE_ERR   = 1;
+
 
     // =========================================================================
     // VARS
     // =========================================================================
-    public int                        status_code = 0;
+    public int                        status_code = STATUS_CODE_SUCC;
     public int                        status_code_parallel = 0;
     public int                        status_stop_count = 0;
     public String                     status_msg = "OK";
 
-    public Connection                 global_con = null;
-    public PreparedStatement          global_cur = null;
-    public ResultSet                  global_rs = null;
-
+    private Connection                global_con = null;
+    private PreparedStatement         global_cur = null;
+    private ResultSet                 global_rs = null;
 
     private String                    db_usuario = null;
     private String                    db_senha = null;
     private String                    db_tns = null;
     private String                    db_name = null;
-    protected boolean                 db_is_direct = false;
-    public String                     db_dbms = "";
+    private boolean                   db_direct = false;
+    private String                    db_dbms = "";
+    private boolean                   db_in_execution = false;
+
+    private ScheduledExecutorService  timerPing = null;
 
     public List<String>               col_names = new ArrayList<>();
     public List<String>               col_types = new ArrayList<>();
     public List<Map<String, Object>>  col_data  = new ArrayList<>();
-    public  String                    col_for_update_rowid = null;
-    public  String                    col_for_update_table = null;
+    public String                     col_for_update_rowid = null;
+    public String                     col_for_update_table = null;
 
     public String                     username = "";
     public String                     sql_session = "";
@@ -96,62 +109,46 @@ public abstract class DATABASE {
         db.db_usuario   = p_usuario;
         db.db_senha     = p_senha;
         db.db_tns       = tns;
-        db.db_is_direct = db instanceof TDBOracle
-                ? p_is_direct
-                : true;
+        db.db_direct    = db instanceof TDBOracle ? p_is_direct : true;
         db.db_name      = p_db_name;
-
+             
         return db;
+    }    
+
+    public static DATABASE cloneConnection( DATABASE ddb ) {
+        return createConnection( ddb.db_usuario, ddb.db_senha, ddb.db_tns, ddb.db_direct, ddb.db_name );
+    }
+
+    public void startPing() {
+        timerPing = Executors.newSingleThreadScheduledExecutor();
+        timerPing.scheduleAtFixedRate(() -> {
+            pingConnection();
+        }, 10, 10, TimeUnit.MINUTES);
+    }
+
+    public void stopPing() {
+        if (timerPing != null) {
+            timerPing.shutdownNow();
+            timerPing = null;
+        }
     }    
 
 
     public void connectDatabase() {
-        this.status_code  = 0;
+        this.status_code  = STATUS_CODE_SUCC;
         this.status_msg   = "OK";
 
         try {
             global_con = DriverManager.getConnection(this.db_tns,this.db_usuario, this.db_senha);
             this.afterConnect();
+            startPing();
         } catch (Exception e) {
-            this.status_code = -1;
+            this.status_code = STATUS_CODE_ERR;
             this.status_msg = e.getMessage();
+        } finally {
+            setDbInExecution(false);
         }
     }    
-
-
-    // =========================================================================
-    // value
-    // =========================================================================
-
-    public String value(Object v) {
-        if (v == null) {
-            return "null";
-        }
-
-        if (v instanceof java.util.Date || v instanceof java.sql.Date || v instanceof java.sql.Timestamp) {
-            return "to_date('" + sdf.format(v).replaceAll("/", "-") + "','DD-MM-YYYY HH24:MI:SS')";
-        }
-        return "'" + v.toString().replace("'", "''") + "'";
-    }
-
-
-    // =========================================================================
-    // prepareVars
-    // =========================================================================
-
-    protected void prepareVars(String p_sql, boolean logger) {
-        this.pingConnection();
-        this.db_dbms = "";
-        this.col_names.clear();
-        this.col_types.clear();
-        this.col_data.clear();
-        this.status_stop_count = 0;
-        if (logger && !this.last_sql.equals(p_sql)) {
-            Utils.configSave(this.db_name, p_sql, "SQL_HISTORY", this.username);
-            this.last_sql = p_sql;
-        }
-    }
-
 
     // =========================================================================
     // disconnect
@@ -160,11 +157,83 @@ public abstract class DATABASE {
     public void disconnect() {
         try {
             if (global_con != null) {
+                stopPing();
                 global_con.close();
             }
         } catch (Exception ignored) {
+        } finally {
+            setDbInExecution(false);
         }
+    }    
+
+
+    // =========================================================================
+    // 
+    // =========================================================================    
+
+    public Connection getDBConnection() {
+        return this.global_con;
     }
+
+    public ResultSet getResultSet() {
+        return this.global_rs;
+    }
+
+    public PreparedStatement getPreparedStatement() {
+        return this.global_cur;
+    }
+
+    public void setDbInExecution(boolean f) {
+        this.db_in_execution = f;
+    }
+
+    public boolean getDbInExecution() {
+        return  this.db_in_execution;
+    }
+
+    public boolean getDbDirect() {
+        return this.db_direct;
+    }
+
+    public String getDbName() {
+        return this.db_name;
+    }
+
+    public void setDbmsOutput(String s) {
+        this.db_dbms = s;
+    }
+
+    public String getDbmsOutput() {
+        return this.db_dbms;
+    }
+
+    // =========================================================================
+    // prepareVars
+    // =========================================================================
+
+    protected void prepareVars(String p_sql, boolean logger, List<DBRecord> p_bind_values) {
+        this.db_dbms = "";
+        this.col_names.clear();
+        this.col_types.clear();
+        this.col_data.clear();
+        this.status_stop_count = 0;
+        if (  logger && ( !this.last_sql.equals(p_sql) || p_bind_values != null ) ) {
+            String log_bind_values = "";
+
+            if (p_bind_values != null) {
+                log_bind_values = "\nParams Binds Values:";
+
+                for (DBRecord rec : p_bind_values) {
+                    log_bind_values +=  "\n" + rec.toString();
+                }
+            }
+            Utils.configSave(this.db_name, p_sql + log_bind_values, "SQL_HISTORY", this.username);
+            this.last_sql = p_sql;
+        }
+        
+    }
+
+
 
     // =========================================================================
     // commit
@@ -174,8 +243,10 @@ public abstract class DATABASE {
         try {
             global_con.commit();
         } catch (Exception e) {
-            this.status_code = -1;
+            this.status_code = STATUS_CODE_ERR;
             this.status_msg = e.getMessage();
+        } finally {
+            setDbInExecution(false);
         }
     }
 
@@ -187,8 +258,10 @@ public abstract class DATABASE {
         try {
             global_con.rollback();
         } catch (Exception e) {
-            this.status_code = -1;
+            this.status_code = STATUS_CODE_ERR;
             this.status_msg = e.getMessage();
+        } finally {
+            setDbInExecution(false);
         }
     }
 
@@ -215,30 +288,33 @@ public abstract class DATABASE {
     // =========================================================================
 
 
-    public void executeStatement(String p_sql, boolean logger, Object[] p_bind_values) {
-        this.prepareVars(p_sql, logger);
+    public void executeStatement(String p_sql, boolean logger, List<DBRecord> p_bind_values) {
+        this.prepareVars(p_sql, logger, p_bind_values);
 
         try {
-            if (!this.db_is_direct) {
+            setDbInExecution(true);
+
+            if ( !getDbDirect() ) {
                 this.executeStatementBySecurity(p_sql, logger, p_bind_values);
             } else {
                 try (PreparedStatement cur1 = global_con.prepareStatement(p_sql)) {
                     if (p_bind_values != null) {
-                        for (int i = 0; i < p_bind_values.length; i++) {
-                            @SuppressWarnings("unchecked")
-                            Map<String, Object> reg = (Map<String, Object>) p_bind_values[i];
-                            cur1.setObject(i + 1, reg.get("value"));
+                        int i = 1;
+                        for (DBRecord rec : p_bind_values) {
+                            cur1.setObject( i++, rec.getFieldValue() );
                         }
                     }
                     int rows = cur1.executeUpdate();
-                    status_code = 0;
+                    status_code = STATUS_CODE_SUCC;
                     status_msg = "SUCESSO - " + rows + " rows";
                 }
             }
             this.afterExecuteStatement();
         } catch (Exception e) {
-            status_code = -1;
+            status_code = STATUS_CODE_ERR;
             status_msg = e.getMessage();
+        } finally {
+            setDbInExecution(false);
         }
     }
 
@@ -249,11 +325,13 @@ public abstract class DATABASE {
     // =========================================================================
 
     public void executeSelect(String p_sql, boolean logger, Integer fetchSize) {
-        this.prepareVars(p_sql, logger);
+        this.prepareVars(p_sql, logger, null);
         this.col_for_update_rowid = "";
         this.col_for_update_table = "";
 
         try {
+            setDbInExecution(true);
+
             if ( global_rs != null && !global_rs.isClosed() ) {
                 global_rs.close();
                 global_cur.close();
@@ -262,7 +340,7 @@ public abstract class DATABASE {
             global_cur = global_con.prepareStatement(p_sql);
             global_cur.setFetchSize(1000);
 
-            if (this.db_is_direct) {
+            if ( getDbDirect() ) {
                 global_rs = global_cur.executeQuery();
             } else {
                 global_rs = this.executeSelectBySecurity(p_sql);
@@ -285,21 +363,23 @@ public abstract class DATABASE {
                 }
             }
 
-            if (fetchSize != -2) {
+            if (fetchSize != FETCH_NONE) {
                 this.fetchData(fetchSize);
             }
 
-            this.status_code = 0;
+            this.status_code = STATUS_CODE_SUCC;
             this.status_msg = "SUCESSO";
 
         } catch (SQLException e) {
-            this.status_code = -1;
+            this.status_code = STATUS_CODE_ERR;
             int[] lc = get_line_column(p_sql, e.getErrorCode());
             this.status_msg = e.getMessage() + "\nError at line " + lc[0] + ", column " + lc[1];
         } catch (Exception e) {
-            this.status_code = -1;
+            this.status_code = STATUS_CODE_ERR;
             this.status_msg = e.getMessage();
-        }       
+        } finally {
+            setDbInExecution(false);
+        }
     }
 
     // =========================================================================
@@ -307,6 +387,8 @@ public abstract class DATABASE {
     // =========================================================================
 
     public void fetchData(int fetchSize) throws Exception {
+        setDbInExecution(true);
+
         this.col_data.clear();
         if (global_rs == null || global_rs.isClosed()) {
             return;
@@ -342,7 +424,7 @@ public abstract class DATABASE {
             }
             this.col_data.add(novo);
 
-            if (count >= fetchSize && fetchSize != -1) {
+            if (count >= fetchSize && fetchSize != FETCH_ALL) {
                 return;
             }
         }
@@ -350,6 +432,8 @@ public abstract class DATABASE {
         global_cur.close();
         global_rs = null;
         global_cur = null;
+
+        setDbInExecution(false);
     }
 
     // =========================================================================
@@ -363,7 +447,8 @@ public abstract class DATABASE {
         @SuppressWarnings("unchecked")
         Map<String, Object> dados = mapper.readValue(json_items, Map.class);
 
-        List<Object> params = new ArrayList<>();
+        List<DBRecord> params = new ArrayList<>();
+
         String set_clause = "";
         for (Map.Entry<String, Object> entry : dados.entrySet()) {
             String fn = entry.getKey();
@@ -377,22 +462,20 @@ public abstract class DATABASE {
                 }
                 else if (ft.contains("DATE")) {
                     DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
-                    LocalDate localDate = LocalDate.parse(fv.toString(), formatter);
-                    fv = java.sql.Date.valueOf(localDate);
+                    LocalDateTime localDateTime = LocalDateTime.parse(fv.toString(), formatter);
+                    fv = java.sql.Timestamp.valueOf(localDateTime);
                 } else if (ft.contains("LOB")) {
                     fv = this.createBinaryObject(fv.toString(), ft.contains("BLOB"));
                 }
-                Map<String, Object> obj = new HashMap<>();
-                obj.put("name", fn);
-                obj.put("value", fv);
-
+                DBRecord obj = new DBRecord(fn, fv);
                 params.add(obj);
+
                 set_clause += fn + " = :" + fn + ", ";
             }
         }
         set_clause = set_clause.substring(0, set_clause.length() - 2);
         String SQL_UPDATE_AUX = "UPDATE " + col_for_update_table + " SET " + set_clause + " WHERE " + col_for_update_rowid + " = '" + rowid + "'";
-        this.executeStatement(SQL_UPDATE_AUX, false, params.toArray());
+        this.executeStatement (SQL_UPDATE_AUX, true, params );
     }    
 
 
@@ -400,7 +483,7 @@ public abstract class DATABASE {
     // executeStatement
     // =========================================================================
 
-    public abstract void executeStatementBySecurity(String p_sql, boolean logger, Object[] p_bind_values) throws Exception;
+    public abstract void executeStatementBySecurity(String p_sql, boolean logger, List<DBRecord> p_bind_values) throws Exception;
 
     // =========================================================================
     // extractDDL
@@ -486,4 +569,11 @@ public abstract class DATABASE {
     // =========================================================================
 
     public abstract void afterExecuteStatement() throws Exception;    
+
+    // =========================================================================
+    // afterExecuteStatement
+    // =========================================================================
+
+    public abstract void enableDbmsOutput(boolean status) throws Exception;    
+
 }

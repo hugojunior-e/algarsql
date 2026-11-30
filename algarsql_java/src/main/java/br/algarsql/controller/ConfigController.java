@@ -93,8 +93,11 @@ public class ConfigController {
         if (bip.length() == 0) {
             bip = "1";
         };
+
+        String tnsNames = Files.readString(Path.of( Constants.WORKDIR + "/tnsnames.ora"));
+
         ret.put("tnsSaved", Utils.configValue("tnsSaved", null, u).toString());
-        ret.put("tns", Utils.configValue("tns", null, u).toString());
+        ret.put("tns", tnsNames);
         ret.put("bip", bip);
         ret.put("monacoTheme", monacoThemeDefault);
         ret.put("monacoFontSize", monacoFontSize);
@@ -107,8 +110,16 @@ public class ConfigController {
     // ==========================================================================================
 
     @RequestMapping(value = "/config_save", method = {RequestMethod.GET, RequestMethod.POST})
-    public Map<String, Object> configSave(HttpServletResponse response,HttpServletRequest request,HttpSession session, @RequestParam String tnsSaved,
-            @RequestParam String tns, @RequestParam String monacoTheme, @RequestParam String monacoFontSize, @RequestParam String bip ) throws Exception {
+    public Map<String, Object> configSave(
+        HttpServletResponse response,
+        HttpServletRequest request,
+        HttpSession session, 
+        @RequestParam String tnsSaved,
+        @RequestParam String tns, 
+        @RequestParam String monacoTheme, 
+        @RequestParam String monacoFontSize, 
+        @RequestParam String bip
+    ) throws Exception {
         Map<String, Object> ret = new HashMap<>();
         Object o = session.getAttribute("username");
         if ( o == null ) {

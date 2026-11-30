@@ -18,12 +18,12 @@
 
     <body style="display: none;">
         <div class="menu">
-            <button onclick="js_login_form()" class="tooltip">
+            <button onclick="js_connection_form()" class="tooltip">
                 <span class="tooltiptext">Logon DB!</span>
                 <img src="/imgs/db_logon.png">
             </button>
 
-            <button onclick="js_logoff_form()" class="tooltip">
+            <button onclick="js_connection_logoff()" class="tooltip">
                 <span class="tooltiptext">Logoff DB!</span>
                 <img src="/imgs/db_logoff.png">
             </button>
@@ -93,7 +93,7 @@
             <div class="sidebar">
                 <div
                     style="overflow:hidden;display:flex;justify-content:center;gap:10px;font-weight: bold;border: 1px solid #1e0101;">
-                    <a href=# onclick="js_dbtree_show()">DB</a>
+                    <a href=# onclick="js_tree_db_load()">DB</a>
                     <span>|</span>
                     <a href=# onclick="js_template_load()">TEMPLATES</a>
                     <span>|</span>
@@ -230,31 +230,35 @@
                         <div class="tab-btn" tag="2" onclick="showTab(this)">
                             Import Data
                         </div>
+
+                        <div class="tab-btn" tag="3" onclick="showTab(this)">
+                            SQL from CSV
+                        </div>
                     </div>
 
                     <div tag="tab1" class="tab-content active">
                         <table>
                             <tr>
                                 <td>Options?</td>
-                                <td><select id="id_csv_completer_options">
+                                <td><select id="id_workdata_csv_completer_options">
                                         <option value="true" selected>Use first line as titles</option>
                                         <option value="false">Don't use first line as titles</option>
                                     </select></td>
                             </tr>
                             <tr>
                                 <td>File Name:</td>
-                                <td><input type="file" id="id_csv_completer_filename"></td>
+                                <td><input type="file" id="id_workdata_csv_completer_filename"></td>
                             </tr>
                             <tr>
                                 <td>Query data Completer:</td>
-                                <td><textarea id="id_csv_completer_query" spellcheck="false"
+                                <td><textarea id="id_workdata_csv_completer_query" spellcheck="false"
                                         style="height:200px;resize: none;"></textarea>
                                 </td>
                             </tr>
                             <tr>
                                 <td></td>
-                                <td><button onclick="js_csv_completer_execute()">Execute</button>
-                                    <pre id="id_csv_completer_status">-</pre>
+                                <td><button onclick="js_workdata_csv_completer_execute()">Execute</button>
+                                    <pre id="id_workdata_csv_completer_status">-</pre>
                                 </td>
                             </tr>
                         </table>
@@ -277,9 +281,41 @@
                         <div id="id_workdata_import_grid_pager" class="pager"></div>
                         <span id="id_workdata_import_status">-</span>
                     </div>
+
+
+                    <div tag="tab3" class="tab-content">
+                        <table>
+                            <tr>
+                                <td>Options?</td>
+                                <td><select id="id_workdata_csv_to_sql_options">
+                                        <option value="true" selected>Use first line as titles</option>
+                                        <option value="false">Don't use first line as titles</option>
+                                    </select></td>
+                            </tr>                            
+                            <tr>
+                                <td>CSV File:</td>
+                                <td><input type="file" id="id_workdata_csv_to_sql_filename"></td>
+                            </tr>
+                            <tr>
+                                <td>Query data Completer:</td>
+                                <td><textarea id="id_workdata_csv_to_sql_query" spellcheck="false"
+                                        style="height:200px;resize: none;"></textarea>
+                                </td>
+                            </tr>
+                            <tr>
+                                <td></td>
+
+                                <td>
+                                   <button onclick="js_workdata_csv_to_sql_populate()">Generate SQL</button>
+                                </td>
+                            </tr>
+                        </table>
+                    </div>                    
                 </div>
             </div>
         </div>
+
+
 
         <!--
         FORM VIEW SESSIONS
@@ -302,6 +338,13 @@
                                     <option value="%" selected>ALL</option>
                                 </select></td>
                             <td><button onclick="js_view_sessions_execute()">View Sessions</button></td>
+
+                            <td>Enable DBMS Output:</td>
+                            <td><select id="id_view_sessions_dbms_output">
+                                    <option value="1">Yes</option>
+                                    <option value="0">No</option>
+                                </select></td>
+
                         </tr>
                     </table>
                     <div class="grid">
@@ -344,7 +387,7 @@
 
                     <div tag="tab1" class="tab-content active">
                         <textarea id="id_preferences_tns" spellcheck="false"
-                            style="height: 290px;resize: none;"></textarea>
+                            style="height: 290px;resize: none;" readonly></textarea>
                     </div>
 
                     <div tag="tab2" class="tab-content">
@@ -380,18 +423,17 @@
                             <tr>
                                 <td>Import Scripts:</td>
                                 <td>
-                                    <input type="file" id="id_preferences_arquivos" multiple>
+                                    <input type="file" id="id_preferences_arquivos"  webkitdirectory directory multiple>
                                     <button type="button" onclick="js_preferences_import_scripts()">
                                         import scripts
                                     </button>                                    
                                 </td>
                             </tr> 
-
                         </table>
                     </div>
 
                     <button onclick="js_preferences_save()">Save</button>
-                    <a href=# onclick="js_preferences_tnsnames()">Load tnsnames.ora</a>
+                    <button onclick="js_preferences_list_files_download()">List My Files</button>
                 </div>
             </div>
         </div>
@@ -456,15 +498,15 @@
                         </tr>
                         <tr>
                             <td></td>
-                            <td><button onclick="js_login_connect()">OK</button></td>
+                            <td><button onclick="js_connection_login()">OK</button></td>
                         </tr>
                         <tr>
                             <td></td>
-                            <td><a href=# onclick="js_login_change_password()">Change user Password</a></td>
+                            <td><a href=# onclick="js_connection_change_password()">Change user Password</a></td>
                         </tr>
                         <tr>
                             <td></td>
-                            <td><a href=# onclick="js_login_kill_sessions()">Kill My Sessions</a></td>
+                            <td><a href=# onclick="js_connection_kill_sessions()">Kill My Sessions</a></td>
                         </tr>
                     </table>
                 </div>
@@ -489,7 +531,7 @@
 
 
         <script>
-            configuraAutoStart('${bip}');
+            js_window_autostart('${bip}');
         </script>
 
 

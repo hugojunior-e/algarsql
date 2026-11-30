@@ -5,9 +5,13 @@ import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+
+import br.algarsql.to.DBRecord;
 
 public class TDBMySql extends DATABASE {
 
@@ -70,11 +74,11 @@ public class TDBMySql extends DATABASE {
 
     @Override
     public void afterConnect() throws Exception {
-        global_con.setAutoCommit(false);
+        getDBConnection().setAutoCommit(false);
     }
 
     @Override
-    public void executeStatementBySecurity(String p_sql, boolean logger, Object[] p_bind_values) throws Exception{
+    public void executeStatementBySecurity(String p_sql, boolean logger, List<DBRecord> p_bind_values) throws Exception{
         throw new UnsupportedOperationException("Unimplemented method 'executeStatement'");
     }
 
@@ -98,7 +102,7 @@ public class TDBMySql extends DATABASE {
                 + owner.replace("`", "``") + "`.`"
                 + name.replace("`", "``") + "`";
 
-        try (PreparedStatement ps = global_con.prepareStatement(sql);
+        try (PreparedStatement ps = getDBConnection().prepareStatement(sql);
                 ResultSet rs = ps.executeQuery()) {
 
             if (!rs.next()) {
@@ -142,33 +146,28 @@ public class TDBMySql extends DATABASE {
         StringBuilder treeBuilder = new StringBuilder();
         Set<String> users = new TreeSet<>();
 
-        try {
-            this.executeSelect(C_MYSQL_TREE.replace("<1>", "%"), false, -2);
+        this.executeSelect(C_MYSQL_TREE.replace("<1>", "%"), false, FETCH_ALL);
 
-            while (global_rs.next()) {
-                String owner = global_rs.getString("OWNER");
-                String objectType = global_rs.getString("OBJECT_TYPE");
-                String objectName = global_rs.getString("OBJECT_NAME");
+        for ( Map<String, Object> info : this.col_data ) {
+            String owner = info.get("OWNER").toString();
+            String objectType = info.get("OBJECT_TYPE").toString();
+            String objectName = info.get("OBJECT_NAME").toString();
 
-                treeBuilder.append(owner)
-                        .append('|')
-                        .append(objectType)
-                        .append('|')
-                        .append(objectName)
-                        .append('\n');
+            treeBuilder.append(owner)
+                    .append('|')
+                    .append(objectType)
+                    .append('|')
+                    .append(objectName)
+                    .append('\n');
 
-                if ("TABLE".equals(objectType) || "VIEW".equals(objectType)) {
-                    global_tree_tables.add(objectName);
-                    users.add(owner);
-                }
+            if ("TABLE".equals(objectType) || "VIEW".equals(objectType)) {
+                global_tree_tables.add(objectName);
+                users.add(owner);
             }
-
-            global_tree_str = treeBuilder.toString();
-            global_tree_users = new ArrayList<>(users);
-
-        } catch (Exception e) {
-            System.err.println("Erro ao carregar objetos do MySQL: " + e.getMessage());
         }
+
+        global_tree_str = treeBuilder.toString();
+        global_tree_users = new ArrayList<>(users);
     }
 
     // =========================================================================
@@ -182,7 +181,7 @@ public class TDBMySql extends DATABASE {
         try {
             String sql = "EXPLAIN " + p_sql;
 
-            try (PreparedStatement ps = global_con.prepareStatement(sql);
+            try (PreparedStatement ps = getDBConnection().prepareStatement(sql);
                     ResultSet rs = ps.executeQuery()) {
 
                 ResultSetMetaData meta = rs.getMetaData();
@@ -216,7 +215,7 @@ public class TDBMySql extends DATABASE {
 
     @Override
     public void allErrors(String object_owner, String object_name) {
-        this.prepareVars("", false);
+        this.prepareVars("", false, null);
     }
 
     // =========================================================================
@@ -226,7 +225,7 @@ public class TDBMySql extends DATABASE {
     @Override
     public void findObject(String object_name, String code_text) {
         String sql = C_MYSQL_TREE.replaceAll("<1>", object_name);
-        this.executeSelect(sql, false, -1);
+        this.executeSelect(sql, false, FETCH_ALL);
     }
 
     // =========================================================================
@@ -235,9 +234,9 @@ public class TDBMySql extends DATABASE {
 
     @Override
     public void filterTableColumns(String type_object, String type_filter) {
-        this.prepareVars("", false);
+        this.prepareVars("", false, null);
         String sql = String.format(C_MYSQL_ALL_TAB_COLUMNS, type_filter);
-        this.executeSelect(sql, false, -1);        
+        this.executeSelect(sql, false, FETCH_ALL);        
     }
 
     // =========================================================================
@@ -265,7 +264,7 @@ public class TDBMySql extends DATABASE {
     @Override
     public void stopExecution() {
         try {
-            global_cur.cancel();                    
+            getPreparedStatement().cancel();                    
         } catch(Exception ex) {
             ex.printStackTrace();
         }
@@ -279,5 +278,13 @@ public class TDBMySql extends DATABASE {
     public void afterExecuteStatement() throws Exception {
         throw new UnsupportedOperationException("Unimplemented method 'afterExecuteStatement'");
     }
+    
+    // =========================================================================
+    // enableDbmsOutput
+    // =========================================================================
+
+    @Override
+    public void enableDbmsOutput(boolean status) throws Exception {
+    }    
 
 }

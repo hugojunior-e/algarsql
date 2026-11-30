@@ -1,5 +1,6 @@
 package br.algarsql.controller;
 
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -13,6 +14,7 @@ import br.algarsql.utils.Utils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
+import jakarta.servlet.http.Part;
 
 @RestController
 public class DBController {
@@ -123,7 +125,10 @@ public class DBController {
             }
 
             if (action.equals("execute")) {
-                String sql = request.getParameter("sql").toString();
+                String sql  = request.getParameter("sql").toString();
+                boolean dbms_output_status = request.getParameter("dbms_output_status").toString().equals("1");
+
+                db.enableDbmsOutput(dbms_output_status);
 
                 sql_tipo = Utils.tipoSQL(sql);
 
@@ -156,7 +161,7 @@ public class DBController {
             if (action.equals("view_sessions")) {
                 String sql = db.sql_session.replaceAll("<WHERE>",
                         request.getParameter("status").toString());
-                db.executeSelect(sql, false, -1);
+                db.executeSelect(sql, false, DATABASE.FETCH_ALL);
             }
 
             if (action.equals("save_row_grid")) {
@@ -200,11 +205,26 @@ public class DBController {
                 String sql = Utils.compactSQL(request.getParameter("sql").toString());
                 int file_type = Integer.parseInt(request.getParameter("type").toString());
                 String table_name = request.getParameter("table_name").toString();
-                new ParallelProcess(0, db, sql, file_type, table_name).start();
+                ParallelProcess.createInstanceExportToFile(db, sql, file_type, table_name).start();
                 ret.put("status_code", 0);
                 ret.put("status_msg", "Export started successfully");
                 return ret;
             }
+
+            if (action.equals("csv_to_sql")) {
+                Part filePart = request.getPart("file_data");
+
+                String file_data = new String(
+                    filePart.getInputStream().readAllBytes(),
+                    StandardCharsets.UTF_8
+                );                
+                String firstLineTitles = request.getParameter("firstLineTitles").toString();
+                ParallelProcess.createInstanceCsvToSql( db, file_data, firstLineTitles.equalsIgnoreCase("true") ).start();
+                ret.put("status_code", 0);
+                ret.put("status_msg", "Export started successfully");
+                return ret;
+            }
+
 
             if (action.equals("fetch")) {
                 db.fetchData(500);
@@ -214,7 +234,7 @@ public class DBController {
 
             if (action.equals("workdata_import")) {
                 String sql = Utils.compactSQL(request.getParameter("sql").toString());
-                new ParallelProcess(4, db, sql).start();
+                ParallelProcess.createInstanceImportFromDb(db, sql).start();
                 ret.put("status_code", 0);
                 ret.put("status_msg", "Import started successfully");
                 return ret;
@@ -222,11 +242,16 @@ public class DBController {
 
             if (action.equals("csv_completer")) {
                 String sql = Utils.compactSQL(request.getParameter("sql").toString());
-                boolean first_line_titles =
-                        request.getParameter("first_line_titles").toString().equals("true");
-                String csv_data = request.getParameter("file_data").toString();
+                boolean first_line_titles = request.getParameter("first_line_titles").toString().equals("true");
+
+                Part filePart = request.getPart("file_data");
+                String csv_data = new String(
+                    filePart.getInputStream().readAllBytes(),
+                    StandardCharsets.UTF_8
+                );   
+
                 String file_name = request.getParameter("file_name").toString();
-                new ParallelProcess(1, db, sql, first_line_titles, csv_data, file_name).start();
+                ParallelProcess.createInstanceCsvCompleter(db, sql, first_line_titles, csv_data, file_name).start();
                 ret.put("status_code", 0);
                 ret.put("status_msg", "Export started successfully");
                 return ret;
@@ -249,7 +274,7 @@ public class DBController {
         ret.put("tree", db.global_tree_str);
         ret.put("describe", describe);
         ret.put("explain", explain);
-        ret.put("dbms", db.db_dbms);
+        ret.put("dbms", db.getDbmsOutput());
         ret.put("sql_type", sql_tipo.sql_type);
         ret.put("for_update_table", db.col_for_update_table + "." + db.col_for_update_rowid);
         return ret;

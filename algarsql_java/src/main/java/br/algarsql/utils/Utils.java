@@ -14,9 +14,7 @@ import oracle.dbtools.app.Format.BreaksX2;
 import oracle.dbtools.app.Format.FlowControl;
 import oracle.dbtools.app.Format.InlineComments;
 import java.sql.Statement;
-
 import java.text.SimpleDateFormat;
-
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
@@ -139,7 +137,7 @@ public class Utils {
 
     public static String generateFileName(String filename, boolean temp) {
 
-        String data = new SimpleDateFormat("yyyyMMdd_HHmmss_SSS").format(new Date());
+        String data = new SimpleDateFormat("yyyyMMdd_HHmmss").format(new Date());
 
         String workspace = Paths.get(Constants.WORKDIR, "workspace").toString();
         String tempDir = Paths.get(Constants.WORKDIR, "workspace", "temp").toString();
@@ -293,7 +291,7 @@ public class Utils {
             // -------------------------------------------------------------
 
             if ("SQL_HISTORY".equals(tipo)) {
-                PreparedStatement ps = conn.prepareStatement("insert into sql_history (dbname,info) values (?,?)");
+                PreparedStatement ps = conn.prepareStatement("insert into sql_history ( dbname,info ) values ( ?,? )");
                 ps.setString(1, tagName);
                 ps.setString(2, String.valueOf(tagValue));
                 ps.execute();
@@ -314,7 +312,8 @@ public class Utils {
                  PreparedStatement ps = conn.prepareStatement("delete from sql_templates  where node like ?");
                  ps.setString(1, tagName);
                  ps.execute();
-            }            
+            }   
+                     
             if ("SQL_TEMPLATES.RENAME".equals(tipo)) {
                 String newTagName = tagValue.toString();
                 PreparedStatement ps = conn.prepareStatement("update sql_templates set node = replace(node, ?, ?) where node like ?");
