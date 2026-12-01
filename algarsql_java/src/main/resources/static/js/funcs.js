@@ -706,8 +706,12 @@ async function js_workdata_csv_to_sql_populate() {
     formData.append("file_data", file);
 
     ajax("/db_execute", formData, function (a) {
-        js_db_status(in_transaction = true);
-        js_global_thread_status(id_workdata_form, id_workdata_csv_to_sql_query);
+        if (a.status_code != 0) {
+            alert(a.status_msg);
+        } else {        
+            js_db_status(in_transaction = true);
+            js_global_thread_status(id_workdata_form, id_workdata_csv_to_sql_query);
+        }
     }, null, false);
 }
 
@@ -716,8 +720,12 @@ function js_workdata_import_populate() {
     if (confirm('Populate workdata model with this query?')) {
         ajax("/db_execute", { "action": "workdata_import", "sql": id_workdata_import_query.value },
             function (a) {
-                js_db_status(in_transaction = true);
-                js_global_thread_status(id_workdata_form, id_workdata_import_status);
+                if (a.status_code != 0) {
+                    alert(a.status_msg);
+                } else {
+                    js_db_status(in_transaction = true);
+                    js_global_thread_status(id_workdata_form, id_workdata_import_status);
+                }
             }
         );
     }

@@ -39,7 +39,7 @@ public class DBController {
         SQLCodeType sql_tipo = new SQLCodeType();
 
         try {
-            Object o = session.getAttribute("username");
+             Object o = session.getAttribute("username");
 
             if (o == null) {
                 response.setStatus(401);

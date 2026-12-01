@@ -1,5 +1,7 @@
 package br.algarsql.to;
 
+import br.algarsql.utils.Utils;
+
 public class DBRecord {
     String fieldName;
     Object fieldValue;
@@ -18,7 +20,7 @@ public class DBRecord {
     }
 
     public String toString() {
-        return fieldName + " = " + fieldValue.toString();
+        return Utils.nvl( fieldName ) + " = " + Utils.nvl( fieldValue );
     }
     
 }

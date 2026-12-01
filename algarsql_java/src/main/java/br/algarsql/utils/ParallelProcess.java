@@ -312,7 +312,7 @@ public class ParallelProcess extends Thread {
 
     private void csvCompleter() {
         String[] lines = csv_data.split("\n");
-        String f_saved_download = "[]-" + file_name + ".completed";
+        String f_saved_download = db.username.toLowerCase() + "-[]-" + file_name + ".completed";
         String fsaved = Utils.generateFileName(f_saved_download, true);
         boolean isSelect = this.sql.toUpperCase().trim().startsWith("SELECT");
         int qtd_records = 0;
@@ -437,6 +437,14 @@ public class ParallelProcess extends Thread {
                     int qtd = rrow.length;
                     for ( int j=1; j <= qtd; j++) {
                         String colName = this.first_line_titles ? rrow[j-1] : ("col" + j);
+
+                        colName = java.text.Normalizer
+                                    .normalize(colName, java.text.Normalizer.Form.NFD)
+                                    .replaceAll("\\p{M}", "")
+                                    .replaceAll("[^a-zA-Z0-9_-]", " ")
+                                    .replaceAll(" ", "_")
+                                    .toLowerCase();
+
                         cols += ",\n       REGEXP_SUBSTR(REMARKS, '([^;]*)(;|$)', 1, " + j + ", NULL, 1) AS " + colName;
                     }
                     if ( this.first_line_titles ) {
