@@ -17,17 +17,16 @@ public class Constants {
   // =========================================================================================
 
   public static final String C_ORACLE_KILL_SESSIONS = """
+        select * 
+          from algarsqlapp.vw_kill_session
+         where upper(username) LIKE upper('<1>')
+      """;
+
+  public static final String C_ORACLE_UNLOCK_USER = """
           declare
             v_username     varchar2(100) := '<1>';
             P_Msg_Retorno  VARCHAR2(2048) := 'SUCESSO';
           begin
-                for cx in (  select * from algarsqlapp.vw_kill_session
-                                where upper(username) LIKE upper(v_username)
-                            )
-                loop
-                    execute immediate cx.k;
-                end loop;
-
                 -- DESBLOQUEANDO USUARIO
                 PKG_RESET_SENHA_USUARIO.PRO_UNLOCK_USUARIO (upper(v_username), P_Msg_Retorno );
 

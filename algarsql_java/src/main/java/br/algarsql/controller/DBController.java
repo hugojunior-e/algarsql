@@ -23,29 +23,61 @@ public class DBController {
     //
     // ==========================================================================================
 
+    @SuppressWarnings({  "unchecked" })
+    private DATABASE getCloneSession(HttpSession session, DATABASE db) {
+        if ( session.getAttribute("dbc") == null ) {
+            session.setAttribute("dbc", new HashMap<String, DATABASE>());
+        }        
+        
+        HashMap<String, DATABASE> dbc = (HashMap<String, DATABASE>) session.getAttribute("dbc");
+        DATABASE db_clone = dbc.get(db.getDbName());
+        if ( db_clone == null ) {
+            db_clone = DATABASE.cloneConnection(db);
+            db_clone.connectDatabase();  
+            dbc.put( db.getDbName(), db_clone ) ;
+        }
+        return db_clone;
+    }
+
+    @SuppressWarnings({  "unchecked" })
+    private void removeClone(HttpSession session, DATABASE db) {
+        if ( session.getAttribute("dbc") != null ) {
+            HashMap<String, DATABASE> dbc = (HashMap<String, DATABASE>) session.getAttribute("dbc");
+            DATABASE db_clone = dbc.get(db.getDbName());
+
+            if ( db_clone != null ) {
+                db_clone.disconnect();
+                dbc.remove(db.getDbName());
+            }
+        }
+    }
+
+
 
     @RequestMapping(value = "/db_execute", method = {RequestMethod.GET, RequestMethod.POST})
-    public Map<String, Object> dbExecute(HttpServletRequest request, HttpServletResponse response,
-            HttpSession session) {
+    public Map<String, Object> dbExecute(HttpServletRequest request, HttpServletResponse response, HttpSession session) {
         Map<String, Object> ret = new HashMap<>();
-
         DATABASE db = null;
+        DATABASE db_clone = null;
         String action = request.getParameter("action");
         String xTabId = request.getHeader("X-Tab-ID");
         String describe = "";
         String username = "";
         String explain = "";
         String ddl = "";
+        String test_procedure_s = "";
         SQLCodeType sql_tipo = new SQLCodeType();
 
         try {
-             Object o = session.getAttribute("username");
+            Object o = session.getAttribute("username");
+
 
             if (o == null) {
                 response.setStatus(401);
                 ret.put("redirect", Constants.PAGE_LOGIN);
                 return ret;
             }
+            
             username = o.toString();
 
             if (action.equals("connect")) {
@@ -58,17 +90,10 @@ public class DBController {
                 );
                 db.username = username;
                 db.connectDatabase();
-                if (db.status_code == 0) {
-                    db.treeObjects();
-                }
-
 
                 session.setAttribute(xTabId, db);
                 ret.put("status_msg", db.status_msg);
                 ret.put("status_code", db.status_code);
-                ret.put("tree", db.global_tree_str);
-                ret.put("object_tables", db.global_tree_tables.toArray());
-                ret.put("object_users", db.global_tree_users.toArray());
                 return ret;
             }
 
@@ -107,14 +132,87 @@ public class DBController {
                 return ret;
             }
 
-            if (action.equals("logoff")) {
-                db.disconnect();
-                session.removeAttribute(xTabId);
+            //-----------------------------------------------------------------
+            // BLOCOS USANDO O CLONE DO DATABASE
+            //-----------------------------------------------------------------
+
+            if (action.equals("tree_view_data")) {
+                db_clone = getCloneSession(session, db);
+                db_clone.treeObjects();
+            }            
+
+
+            if (action.equals("findobj")) {
+                db_clone = getCloneSession(session, db);
+                String on = request.getParameter("object_name").toString();
+                String ct = request.getParameter("code_text").toString();
+                db_clone.findObject(on, ct);
             }
+
+            if (action.equals("describe")) {
+                db_clone = getCloneSession(session, db);
+                String object_owner = request.getParameter("object_owner").toString();
+                String object_name  = request.getParameter("object_name").toString();
+                describe = db_clone.describeTable(object_owner, object_name);
+            }
+
+            if (action.equals("test_procedure")) {
+                db_clone = getCloneSession(session, db);
+                String owner        = request.getParameter("owner").toString();
+                String package_name = request.getParameter("package_name").toString();
+                String object_name  = request.getParameter("object_name").toString();
+                test_procedure_s =  db_clone.createProcedureTest(owner, package_name, object_name);
+            }
+
+
+            if (action.equals("ddl")) {
+                db_clone = getCloneSession(session, db);
+                String[] x = request.getParameter("object_name").toString().split("\\.\\.\\.");
+                ddl = db_clone.extractDDL(x[0], x[1], x[2]);
+            }
+
+            if (action.equals("explain")) {
+                db_clone = getCloneSession(session, db);
+                String sql = Utils.compactSQL(request.getParameter("sql").toString());
+                explain = db_clone.executeExplain(sql);
+            }
+
+            if (action.equals("view_sessions")) {
+                db_clone = getCloneSession(session, db);
+                String sql = db.sql_session.replaceAll("<WHERE>", request.getParameter("status").toString());
+                db_clone.executeSelect(sql, false, DATABASE.FETCH_ALL);
+            }
+
+            if (action.equals("tab_columns")) {
+                db_clone = getCloneSession(session, db);
+                String type_object = request.getParameter("type_object").toString();
+                String type_filter = request.getParameter("type_filter").toString();
+                db_clone.filterTableColumns(type_object, type_filter);
+                sql_tipo.sql_type = SQLCodeType.NONE;
+            }            
+
+            //-----------------------------------------------------------------
+            // 
+            //-----------------------------------------------------------------
 
             if (action.equals("stop")) {
                 db.stopExecution();
             }
+
+            if ( db.getDbInExecution() && db_clone == null ) {
+                ret.put("status_code", 1);
+                ret.put("status_msg", "Wait finish Process in Execution...");
+                return ret;
+            }
+
+
+            if (action.equals("logoff")) {
+                db.disconnect();
+                removeClone(session, db);
+                session.removeAttribute(xTabId);
+            }
+
+
 
             if (action.equals("commit")) {
                 db.commit();
@@ -152,17 +250,6 @@ public class DBController {
                 }
             }
 
-            if (action.equals("findobj")) {
-                String on = request.getParameter("object_name").toString();
-                String ct = request.getParameter("code_text").toString();
-                db.findObject(on, ct);
-            }
-
-            if (action.equals("view_sessions")) {
-                String sql = db.sql_session.replaceAll("<WHERE>",
-                        request.getParameter("status").toString());
-                db.executeSelect(sql, false, DATABASE.FETCH_ALL);
-            }
 
             if (action.equals("save_row_grid")) {
                 sql_tipo.sql_type = SQLCodeType.NONE;
@@ -172,34 +259,6 @@ public class DBController {
                 db.executeUpdateFromPrimaryKey(rowid, sql, itens);
             }
 
-            if (action.equals("describe")) {
-                describe = db.describeObject(request.getParameter("object_name").toString());
-            }
-
-            if (action.equals("test_procedure")) {
-                String ret_proc =
-                        db.createProcedureTest(request.getParameter("object_name").toString());
-                ret.put("status_code", 0);
-                ret.put("status_msg", ret_proc);
-                return ret;
-            }
-
-            if (action.equals("tab_columns")) {
-                String type_object = request.getParameter("type_object").toString();
-                String type_filter = request.getParameter("type_filter").toString();
-                db.filterTableColumns(type_object, type_filter);
-                sql_tipo.sql_type = SQLCodeType.NONE;
-            }
-
-            if (action.equals("ddl")) {
-                String[] x = request.getParameter("object_name").toString().split("\\.\\.\\.");
-                ddl = db.extractDDL(x[0], x[1], x[2]);
-            }
-
-            if (action.equals("explain")) {
-                String sql = Utils.compactSQL(request.getParameter("sql").toString());
-                explain = db.executeExplain(sql);
-            }
 
             if (action.equals("export_to_file")) {
                 String sql = Utils.compactSQL(request.getParameter("sql").toString());
@@ -213,11 +272,7 @@ public class DBController {
 
             if (action.equals("csv_to_sql")) {
                 Part filePart = request.getPart("file_data");
-
-                String file_data = new String(
-                    filePart.getInputStream().readAllBytes(),
-                    StandardCharsets.UTF_8
-                );                
+                String file_data = new String( filePart.getInputStream().readAllBytes(), StandardCharsets.UTF_8 );                
                 String firstLineTitles = request.getParameter("firstLineTitles").toString();
                 ParallelProcess.createInstanceCsvToSql( db, file_data, firstLineTitles.equalsIgnoreCase("true") ).start();
                 ret.put("status_code", 0);
@@ -231,7 +286,6 @@ public class DBController {
             }
 
 
-
             if (action.equals("workdata_import")) {
                 String sql = Utils.compactSQL(request.getParameter("sql").toString());
                 ParallelProcess.createInstanceImportFromDb(db, sql).start();
@@ -243,19 +297,15 @@ public class DBController {
             if (action.equals("csv_completer")) {
                 String sql = Utils.compactSQL(request.getParameter("sql").toString());
                 boolean first_line_titles = request.getParameter("first_line_titles").toString().equals("true");
-
                 Part filePart = request.getPart("file_data");
-                String csv_data = new String(
-                    filePart.getInputStream().readAllBytes(),
-                    StandardCharsets.UTF_8
-                );   
-
+                String csv_data = new String( filePart.getInputStream().readAllBytes(), StandardCharsets.UTF_8 );   
                 String file_name = request.getParameter("file_name").toString();
                 ParallelProcess.createInstanceCsvCompleter(db, sql, first_line_titles, csv_data, file_name).start();
                 ret.put("status_code", 0);
                 ret.put("status_msg", "Export started successfully");
                 return ret;
             }
+
         } catch (Exception e) {
             ret.put("status_code", -1);
             ret.put("status_msg", e.getMessage());
@@ -265,18 +315,24 @@ public class DBController {
         // ---------------------------------------------------------
         // RETURN
         // ---------------------------------------------------------
+        DATABASE db_log = (db_clone == null) ? db : db_clone;
+
         ret.put("ddl", ddl);
-        ret.put("status_msg", db.status_msg);
-        ret.put("status_code", db.status_code);
-        ret.put("data", db.col_data);
-        ret.put("columns", db.col_names.toArray());
-        ret.put("columns_types", db.col_types.toArray());
-        ret.put("tree", db.global_tree_str);
+        ret.put("status_msg", db_log.status_msg);
+        ret.put("status_code", db_log.status_code);
+        ret.put("data", db_log.col_data);
+        ret.put("columns", db_log.col_names.toArray());
+        ret.put("columns_types", db_log.col_types.toArray());
+        ret.put("tree", db_log.global_tree_str);
+        ret.put("object_tables", db_log.global_tree_tables.toArray());
+        ret.put("object_users", db_log.global_tree_users.toArray());           
         ret.put("describe", describe);
         ret.put("explain", explain);
-        ret.put("dbms", db.getDbmsOutput());
+        ret.put("dbms", db_log.getDbmsOutput());
+        ret.put("test_procedure", test_procedure_s);
         ret.put("sql_type", sql_tipo.sql_type);
-        ret.put("for_update_table", db.col_for_update_table + "." + db.col_for_update_rowid);
+        ret.put("for_update_table", db_log.col_for_update_table + "." + db_log.col_for_update_rowid);
+     
         return ret;
     }
 }

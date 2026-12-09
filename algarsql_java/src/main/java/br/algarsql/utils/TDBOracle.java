@@ -37,7 +37,7 @@ public class TDBOracle extends DATABASE {
                ORDER BY 1
             """;
 
-    public static final String C_ORACLE_TABLE_DESCRIBE_PROP = "SELECT * FROM ALL_TABLES WHERE TABLE_NAME = upper('%s') ORDER BY OWNER";
+    public static final String C_ORACLE_TABLE_DESCRIBE_PROP = "SELECT * FROM ALL_TABLES WHERE OWNER like '%s' and TABLE_NAME = upper('%s') ORDER BY OWNER";
 
     public static final String C_ORACLE_TABLE_DESCRIBE_COLS = """
             SELECT t.column_name,
@@ -52,11 +52,12 @@ public class TDBOracle extends DATABASE {
                      ON ( c.owner = t.owner
                       AND c.table_name = t.table_name
                       AND c.column_name = t.column_name )
-             WHERE t.table_name = UPPER('%s')
+             WHERE t.owner like '%s'
+               and t.table_name = UPPER('%s')
              ORDER BY t.owner, t.column_id
             """;
 
-    public static final String C_ORACLE_TABLE_INDEXES = """
+    public static final String C_ORACLE_TABLE_DESCRIBE_INDEXES = """
             select (SELECT decode(UNIQUENESS,'UNIQUE','UNIQUE','NORMAL')
                       FROM ALL_INDEXES
                      WHERE OWNER = vw.table_owner
@@ -72,12 +73,24 @@ public class TDBOracle extends DATABASE {
                                  ).EXTRACT('//text()'),
                              ',') campos
                         FROM all_ind_columns t
-                       WHERE table_name = UPPER('%s')
+                       WHERE table_owner like '%s'
+                         and table_name = UPPER('%s')
                        GROUP BY index_name, table_owner
                    ) vw
              order by 1
             """;
 
+    public static final String C_ORACLE_TABLE_DESCRIBE_TIGGERS = """
+            SELECT OWNER,
+               trigger_name,
+                   trigger_type,
+                   triggering_event,
+                   status
+              FROM all_triggers
+             WHERE table_owner like '%s'
+               and table_name = UPPER('%s') 
+            ORDER BY table_owner, trigger_name
+    """;            
     public static final String C_ORACLE_ALL_ERRORS = """
             SELECT ATTRIBUTE, LINE, TEXT
               FROM ALL_ERRORS
@@ -111,24 +124,35 @@ public class TDBOracle extends DATABASE {
             """;
 
     public static final String C_ORACLE_TREE = """
-                SELECT T.OWNER , 
-                       
+            WITH 
+            OBJS AS
+            (
+                SELECT T.OWNER, 
                        CASE
                            WHEN M.MVIEW_NAME IS NOT NULL THEN 'MATERIALIZED VIEW'
                            ELSE T.OBJECT_TYPE
-                       END AS OBJECT_TYPE,
-
-                       T.OBJECT_NAME
-                  FROM ALL_OBJECTS T
-                  LEFT JOIN ALL_MVIEWS M ON ( M.OWNER = T.OWNER  AND M.MVIEW_NAME = T.OBJECT_NAME )
-                 WHERE T.OBJECT_TYPE IN ('PROCEDURE', 'TABLE', 'VIEW', 'FUNCTION', 'TRIGGER', 'MATERIALIZED VIEW', 'PACKAGE', 'TRIGGER')
-                   AND T.OWNER not in ( 'SYSTEM', 'SYS',
+                       END AS OBJECT_TYPE, 
+                       T.OBJECT_NAME 
+                 FROM ALL_OBJECTS T 
+                LEFT JOIN ALL_MVIEWS M ON ( M.OWNER = T.OWNER  AND M.MVIEW_NAME = T.OBJECT_NAME )
+                 WHERE T.OBJECT_TYPE IN ('PROCEDURE', 'FUNCTION', 'PACKAGE', 'TABLE', 'VIEW', 'MATERIALIZED VIEW')
+                
+                UNION ALL
+                
+                SELECT OWNER, 
+                       'TRIGGER' OBJECT_TYPE, 
+                       TRIGGER_NAME 
+                       OBJECT_NAME 
+                FROM ALL_TRIGGERS
+            ) 
+            SELECT * FROM OBJS
+             where OWNER not in ( 'SYSTEM', 'SYS',
                         'ORDDATA', 'FLOWS_FILES', 'APEX_030200', 'APEX_040200', 'APEX_PUBLIC_USER', 'OLAPSYS', 'QUEST', 'OUTLN', 'RMAN', 'XDB', 'C##CLOUD$SERVICE', 'ANONYMOUS',
                         'APPQOSSYS', 'AUDSYS', 'CTXSYS', 'DBSFWUSER', 'DBSNMP', 'DIP', 'DMSYS', 'DVF', 'DVSYS', 'DUMMY', 'EXFSYS', 'GGSYS', 'GSMADMIN_INTERNAL', 'GSMCATUSER', 'GSMUSER', 'LBACSYS',
                         'MDDATA', 'MDSYS', 'MGMT_VIEW', 'OJVMSYS', 'OLAPSYS', 'ORACLE_OCM', 'ORDDATA', 'ORDPLUGINS', 'ORDSYS', 'OUTLN', 'REMOTE_SCHEDULER_AGENT', 'SI_INFORMTN_SCHEMA', 'SCOTT',
                         'SYS$UMF', 'SYSBACKUP', 'SYSDG', 'SYSKM', 'SYSMAN', 'SYSRAC', 'TSMSYS', 'WMSYS', 'XDB', 'XS$NULL', 'OWBSYSOWBSYS_AUDIT', 'SPATIAL_WFS_ADMIN_USR', 'SPATIAL_CSW_ADMIN_USR',
                         'OWBSYS', 'OWBSYS_AUDIT', 'SPATIAL_WFS_ADMIN_USR', 'SPATIAL_CSW_ADMIN_USR')
-                order by T.OWNER,T.OBJECT_TYPE,T.OBJECT_NAME
+            order by 1,2,3
             """;
 
     public static final String C_ORACLE_FIND_OBJECT = """
@@ -226,11 +250,14 @@ public class TDBOracle extends DATABASE {
                          position,
                          data_type,
                          in_out,
-                         owner
+                         owner,
+                         defaulted,
+                         default_value,
+                         owner || '.' || (case when package_name is not null then package_name || '.' end) || object_name full_name
                     from all_arguments
                    where owner like '%s'
-                     and object_name   = '%s'
-                     and nvl(package_name,'-') = '%s'
+                     and nvl(package_name,'-') like '%s'
+                     and object_name  = '%s'
                      and argument_name is not null
                     order by position
             """;
@@ -473,7 +500,7 @@ public class TDBOracle extends DATABASE {
         try {
             this.setDbInExecution(true);
             String sql = C_ORACLE_DML;
-            if ( this.getDbDirect() ) {
+            if ( this.getDbDirect()  ) {
                 sql = C_ORACLE_DML_DIRECT;
             }
 
@@ -498,34 +525,14 @@ public class TDBOracle extends DATABASE {
     // =========================================================================
 
     @Override
-    public String createProcedureTest(String obj) {
+    public String createProcedureTest(String object_owner, String package_name, String object_name) {
         try {
-            String[] dat = obj.trim().toUpperCase().split("\\.");
-
-            String v_name = "%";
-            String v_owner = "%";
-            String v_package = "-";
+            String v_name = object_name.trim().toUpperCase();
+            String v_owner = object_owner.trim().toUpperCase();
+            String v_package = package_name.trim().toUpperCase();
             String v_name_full = "";
 
-            if (dat.length == 1) {
-                v_name = dat[0];
-                v_name_full = v_name;
-            }
-
-            if (dat.length == 2) {
-                v_owner = dat[0];
-                v_name = dat[1];
-                v_name_full = v_owner + "." + v_name;
-            }
-
-            if (dat.length > 2) {
-                v_owner = dat[0];
-                v_package = dat[1];
-                v_name = dat[2];
-                v_name_full = v_owner + "." + v_package + "." + v_name;
-            }
-
-            String sql = String.format(C_ORACLE_PROCEDURE_ARGS, v_owner, v_name, v_package);
+            String sql = String.format(C_ORACLE_PROCEDURE_ARGS, v_owner, v_package, v_name);
             this.executeSelect(sql, false, FETCH_ALL);
             this.setDbInExecution(true);
 
@@ -535,20 +542,44 @@ public class TDBOracle extends DATABASE {
 
             for ( Map<String, Object> info : this.col_data ) {
                 String arg_name = info.get("ARGUMENT_NAME").toString();
+                String defaulted = info.get("DEFAULTED").toString();
+                String default_value = info.get("DEFAULT_VALUE").toString();
                 String data_type = info.get("DATA_TYPE").toString();
                 String in_out = info.get("IN_OUT").toString();
+
+                v_name_full = info.get("FULL_NAME").toString();
 
                 String v = "v_" + arg_name.toLowerCase();
                 String t;
 
-                if ("VARCHAR2".equals(data_type) || "CHAR".equals(data_type)) {
-                    t = data_type + "(1000) := 'TESTE';";
+                if ( defaulted.equals("Y") ) {
+                    if ( default_value == null || default_value.trim().length() == 0 ) {
+                        default_value = "null";
+                    } else {
+                        default_value = "'" + default_value + "'";
+                    }
+                } else {
+                    if ( data_type.contains("CHAR") ) {
+                       default_value = "'TESTE'";
+                    } else if ( data_type.contains("NUMBER") ) {
+                        default_value = "0";
+                    } else if ( data_type.contains("DATE") ) {
+                        default_value = "SYSDATE";
+                    }
+                }
+
+                if ( data_type.contains("CHAR") ) {
+                    t = data_type + "(1000) := " + default_value + ";";
                 } else if ("NUMBER".equals(data_type)) {
-                    t = "NUMBER := 0;";
+                    t = "NUMBER := " + default_value + ";";
                 } else if ("DATE".equals(data_type)) {
-                    t = "DATE := SYSDATE;";
+                    t = "DATE := " + default_value + ";";
                 } else {
                     t = data_type + ";";
+                }
+
+                if ( defaulted.equals("Y") ) {
+                    t = t + " -- OPTIONAL PARAMETER";
                 }
 
                 decls.add(String.format("%-40s %s", v, t));
@@ -576,20 +607,27 @@ public class TDBOracle extends DATABASE {
     // =========================================================================
 
     @Override
-    public String describeObject(String p_object_name) {
+    public String describeTable(String object_owner, String object_name) {
         String ret = "";
 
-        String sql = String.format(C_ORACLE_TABLE_DESCRIBE_COLS, p_object_name);
+        String sql = String.format(C_ORACLE_TABLE_DESCRIBE_COLS, object_owner, object_name);
         this.executeSelect(sql, false, FETCH_ALL);
         ret += "<h3>Table Columns</h3>";
         ret += Utils.htmlTable(this.col_names, this.col_data);
 
-        sql = String.format(C_ORACLE_TABLE_INDEXES, p_object_name);
+        sql = String.format(C_ORACLE_TABLE_DESCRIBE_INDEXES, object_owner, object_name);
         this.executeSelect(sql, false, FETCH_ALL);
         ret += "<h3>Table Indexes</h3>";
         ret += Utils.htmlTable(this.col_names, this.col_data);
 
-        sql = String.format(C_ORACLE_TABLE_DESCRIBE_PROP, p_object_name);
+
+        sql = String.format(C_ORACLE_TABLE_DESCRIBE_TIGGERS, object_owner, object_name);
+        this.executeSelect(sql, false, FETCH_ALL);
+        ret += "<h3>Table Triggers</h3>";
+        ret += Utils.htmlTable(this.col_names, this.col_data);
+
+
+        sql = String.format(C_ORACLE_TABLE_DESCRIBE_PROP, object_owner, object_name);
         this.executeSelect(sql, false, FETCH_ALL);
 
         List<Map<String, Object>> col_prop = new ArrayList<>();

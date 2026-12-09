@@ -52,6 +52,7 @@ public abstract class DATABASE {
     private boolean                   db_direct = false;
     private String                    db_dbms = "";
     private boolean                   db_in_execution = false;
+    private boolean                   db_is_clone = false;
 
     private ScheduledExecutorService  timerPing = null;
 
@@ -111,12 +112,16 @@ public abstract class DATABASE {
         db.db_tns       = tns;
         db.db_direct    = db instanceof TDBOracle ? p_is_direct : true;
         db.db_name      = p_db_name;
+        db.db_is_clone  = false;
+        db.timerPing    = null;
              
         return db;
     }    
 
     public static DATABASE cloneConnection( DATABASE ddb ) {
-        return createConnection( ddb.db_usuario, ddb.db_senha, ddb.db_tns, ddb.db_direct, ddb.db_name );
+        DATABASE ddd = createConnection( ddb.db_usuario, ddb.db_senha, ddb.db_tns, ddb.db_direct, ddb.db_name );
+        ddd.db_is_clone  = true;
+        return ddd;
     }
 
     public void startPing() {
@@ -140,8 +145,10 @@ public abstract class DATABASE {
 
         try {
             global_con = DriverManager.getConnection(this.db_tns,this.db_usuario, this.db_senha);
-            this.afterConnect();
-            startPing();
+            if ( !this.db_is_clone ) {
+                this.afterConnect();
+                startPing();
+            }
         } catch (Exception e) {
             this.status_code = STATUS_CODE_ERR;
             this.status_msg = e.getMessage();
@@ -150,15 +157,12 @@ public abstract class DATABASE {
         }
     }    
 
-    // =========================================================================
-    // disconnect
-    // =========================================================================
 
     public void disconnect() {
         try {
             if (global_con != null) {
-                stopPing();
                 global_con.close();
+                stopPing();
             }
         } catch (Exception ignored) {
         } finally {
@@ -386,11 +390,91 @@ public abstract class DATABASE {
     // fetchData
     // =========================================================================
 
+
+    private String returnValueObject( String fn, String ft) {
+        try {
+            Object fv = global_rs.getObject(fn);
+
+            if (fv == null) {
+                return "";
+            }
+
+            if (fv instanceof Clob) {
+                Clob clob = (Clob) fv;
+                return clob.getSubString(1, (int) clob.length());
+            }
+
+            if (fv instanceof Blob) {
+                Blob blob = (Blob) fv;
+                byte[] bytes = blob.getBytes(1, (int) blob.length());
+                return java.util.Base64.getEncoder().encodeToString(bytes);  
+            }
+
+            if ( ft.contains("TIME") && ft.contains("ZONE") ) {
+                fv = global_rs.getTimestamp(fn);
+            }
+            
+            if (fv instanceof java.util.Date) {
+                return sdf.format((java.util.Date) fv);
+            }
+
+            if (fv instanceof java.time.LocalDateTime) {
+                return sdf.format(
+                    java.sql.Timestamp.valueOf((java.time.LocalDateTime) fv)
+                );
+            }
+
+            if (fv instanceof java.time.LocalDate) {
+                return sdf.format(
+                    java.sql.Date.valueOf((java.time.LocalDate) fv)
+                );
+            }
+
+            if (fv instanceof java.time.LocalTime) {
+                return sdf.format(
+                    java.sql.Time.valueOf((java.time.LocalTime) fv)
+                );
+            }
+
+            if (fv instanceof java.time.OffsetDateTime) {
+                return sdf.format(
+                    java.util.Date.from(
+                        ((java.time.OffsetDateTime) fv).toInstant()
+                    )
+                );
+            }
+
+            if (fv instanceof java.time.ZonedDateTime) {
+                return sdf.format(
+                    java.util.Date.from(
+                        ((java.time.ZonedDateTime) fv).toInstant()
+                    )
+                );
+            }
+
+            if (fv instanceof java.time.Instant) {
+                return sdf.format(
+                    java.util.Date.from((java.time.Instant) fv)
+                );
+            }
+
+            if (fv instanceof java.time.OffsetTime) {
+                return ((java.time.OffsetTime) fv).toString();
+            }
+
+            return fv.toString();
+        } catch (Exception e) {
+            return e.toString();
+        }
+       
+    }
+
     public void fetchData(int fetchSize) throws Exception {
         setDbInExecution(true);
 
         this.col_data.clear();
         if (global_rs == null || global_rs.isClosed()) {
+            setDbInExecution(false);
             return;
         }
 
@@ -401,30 +485,13 @@ public abstract class DATABASE {
             Map<String, Object> novo = new LinkedHashMap<>();
 
             for (int i = 1; i <= md.getColumnCount(); i++) {
-                Object value = global_rs.getObject(i);
-
-                if ( value == null ) {
-                    value = "";
-                    
-                } else if (md.getColumnTypeName(i).toUpperCase().contains("LOB")) {
-                    if (value instanceof Clob) {
-                        Clob clob = (Clob) value;
-                        value = clob.getSubString(1, (int) clob.length());
-                    } else if (value instanceof Blob) {
-                        Blob blob = (Blob) value;
-                        byte[] bytes = blob.getBytes(1, (int) blob.length());
-                        value = java.util.Base64.getEncoder().encodeToString(bytes);                       
-                    }
-                } else if (value instanceof java.sql.Timestamp || value instanceof java.sql.Date || value instanceof java.util.Date) {
-                    value = sdf.format(value); 
-                } else {
-                    value = value.toString();
-                }
+                String value =  returnValueObject( md.getColumnName(i)  , md.getColumnTypeName(i).toUpperCase() );
                 novo.put(md.getColumnLabel(i), value);
             }
             this.col_data.add(novo);
 
             if (count >= fetchSize && fetchSize != FETCH_ALL) {
+                setDbInExecution(false);
                 return;
             }
         }
@@ -502,7 +569,7 @@ public abstract class DATABASE {
     // createProcedureTest
     // =========================================================================
 
-    public abstract String createProcedureTest(String obj);
+    public abstract String createProcedureTest(String object_owner, String package_name, String object_name);
 
     // =========================================================================
     // executeExplain
@@ -514,7 +581,7 @@ public abstract class DATABASE {
     // describeObject
     // =========================================================================
 
-    public abstract String describeObject(String p_object_name);
+    public abstract String describeTable(String object_owner, String object_name);
 
     // =========================================================================
     // treeObjects

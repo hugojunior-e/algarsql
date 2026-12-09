@@ -127,6 +127,14 @@ class TGrid {
         }
     }
 
+    toTimestamp(valor) {
+        const [data, hora] = valor.split(" ");
+        const [dia, mes, ano] = data.split("/");
+        const [h, m, s] = hora.split(":");
+
+        return new Date(ano, mes - 1, dia, h, m, s).getTime();
+    }    
+
     ordenarMatriz(coluna_idx) {
         const tipo = this.columns_types[coluna_idx-1].toLowerCase();
         const name = this.columns[coluna_idx];
@@ -146,8 +154,8 @@ class TGrid {
                     break;
 
                 case "date":
-                    v1 = new Date(v1).getTime();
-                    v2 = new Date(v2).getTime();
+                    v1 = this.toTimestamp(v1);
+                    v2 = this.toTimestamp(v2);
                     break;
 
                 case "string":

@@ -248,6 +248,12 @@ function generateAlias(nomeTabela) {
 
 
 function changeIconStatus(running = null) {
+    xx = document.getElementById("id_login_database");
+
+    if ( xx == null || xx == undefined ) {
+        return;
+    }
+
     let idx           = id_login_database.selectedIndex;
     let text          = idx >= 0 ? id_login_database.options[idx].innerText : "";
     let caption       = idx >= 0 ? id_login_username.value + "@" + text : "";
@@ -1051,9 +1057,11 @@ function js_connection_kill_sessions() {
         if (a.status_msg.startsWith("ERROR")) {
             alert(a.status_msg);
         } else {
-            if (confirm("Kill All Sessions to user " + a.status_msg + "@" + id_login_database.options[id_login_database.selectedIndex].innerText + "?")) {
+            user_database = a.status_msg + "@" + id_login_database.options[id_login_database.selectedIndex].innerText;
+            
+            if (confirm("Kill All Sessions to user " + user_database + "?")) {
                 ajax("/db_execute", { "action": "db_kill_sessions", "username": id_login_username.value, "tns": id_login_database.value }, function (a) {
-                    alert(a.status_msg);
+                    js_window_popup('Kill-Sessions: ' + user_database, a.status_msg);
                 });
             }
         }
@@ -1095,13 +1103,16 @@ function js_connection_login() {
         "dbname" : id_login_database.options[id_login_database.selectedIndex].innerText
     }, async function (a) {
         if (a.status_code == 0) {
-            global_var.object_dbtree = global_var.tree_objects.montaArvoreDados(a.tree);
+            id_tree_obj.innerHTML = 'Finding Objects Dabatase...';
 
-            js_tree_db_load();
+            ajax("/db_execute", {"action" : "tree_view_data"}, function(xx) {
+                global_var.object_dbtree = global_var.tree_objects.montaArvoreDados(xx.tree);
+                global_var.object_tables = xx.object_tables;
+                global_var.object_users  = xx.object_users;
+                js_tree_db_load();
+            });
 
             id_login_form.style.display = "none";
-            global_var.object_tables    = a.object_tables;
-            global_var.object_users     = a.object_users;
             changeIconStatus(false);
         } else {
             alert(a.status_msg);
@@ -1248,15 +1259,16 @@ function js_db_grid_editrow_save() {
 
 
 function js_ddl_view(obj, exp = false) {
-    object_name = obj;
+    object_name      = obj;
+
     if (obj instanceof Element) {
         object_name = obj.getAttribute("nodeInfo").replaceAll("|", "...");
     }
-    changeIconStatus(true);
     if (exp) {
         id_message_box_form.style.display = 'flex';
         id_message_box_text.innerHTML = "Saving DDL...";
     }
+
     ajax("/db_execute", { "action": "ddl", "object_name": object_name }, function (a) {
         if (a.status_code != 0) {
             alert(a.status_msg);
@@ -1268,7 +1280,6 @@ function js_ddl_view(obj, exp = false) {
         } else {
             js_window_popup("DDL: " + object_name, a.ddl);
         }
-        changeIconStatus(false);
     });
 }
 
@@ -1279,9 +1290,34 @@ function js_ddl_view(obj, exp = false) {
     ==========================================================================================------------------------------------
 */
 
-function js_db_execute_proc(obj) {
-    ajax("/db_execute", { "action": "test_procedure", "object_name": obj }, function (a) {
-        js_window_popup("TEST PROCEDURE: " + obj, a.status_msg);
+function js_db_execute_proc() {
+    obj   = get_sql_editor();
+    obj_l = obj.split(".");
+    v_owner        = "%";
+    v_package_name = "%";
+    v_object_name  = obj; 
+
+    if ( obj_l.length == 2 ) {
+        v_owner = obj_l[0];
+        v_object_name = obj_l[1];
+    }
+
+    if ( obj_l.length == 3 ) {
+        v_owner = obj_l[0];
+        v_package_name = obj_l[1];
+        v_object_name = obj_l[2];
+    }
+
+    params = {
+        "action"       : "test_procedure", 
+        "owner"        : v_owner,
+        "package_name" : v_package_name,
+        "object_name"  : v_object_name
+    };
+
+
+    ajax("/db_execute", params, function (a) {
+        js_window_popup("TEST PROCEDURE: " + obj, a.test_procedure);
     });
 }
 
@@ -1401,8 +1437,23 @@ function js_db_transaction(action) {
 
 function js_db_describe() {
     obj = get_sql_editor();
-    if (global_var.object_tables.includes(obj.toUpperCase())) {
-        ajax("/db_execute", { "action": "describe", "object_name": obj },
+    obj_l = obj.split(".");
+    v_owner        = "%";
+    v_object_name  = obj; 
+
+    if ( obj_l.length == 2 ) {
+        v_owner = obj_l[0];
+        v_object_name = obj_l[1];
+    }
+
+    params = {
+        "action"       : "describe", 
+        "object_owner" : v_owner,
+        "object_name"  : v_object_name
+    };
+
+    if (global_var.object_tables.includes( v_object_name.toUpperCase() )) {
+        ajax("/db_execute", params,
             function (a) {
                 js_window_popup("DESCRIBE: " + obj, a.describe);
             }
@@ -1600,7 +1651,7 @@ function js_window_create_editor_sql(sql_autostart) {
                 keybindings: [],
                 contextMenuGroupId: "navigation",
                 contextMenuOrder: 1.5,
-                run: () => js_db_execute_proc(get_sql_editor())
+                run: () => js_db_execute_proc()
             });
 
 
@@ -1774,7 +1825,8 @@ function js_window_popup(name, content, tp = 'HTML') {
     page = `<html>
             <head>
                 <script src="/js/funcs.js"></script>
-              <style>
+                <TITLE>${name}</title>
+                <style>
                 html,
                 body {
                     margin: 0;
@@ -1811,7 +1863,7 @@ function js_window_popup(name, content, tp = 'HTML') {
     `;
 
     if ( tp.toUpperCase() == "HTML" ) {
-        x = window.open('','FILES');
+        x = window.open('',name);
         x.document.write( page.replaceAll('<xxxx>', content).replaceAll('<title>', name) );
         return x;
     }

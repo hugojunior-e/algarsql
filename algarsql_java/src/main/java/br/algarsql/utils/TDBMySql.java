@@ -128,12 +128,12 @@ public class TDBMySql extends DATABASE {
     }
 
     @Override
-    public String createProcedureTest(String obj) {
+    public String createProcedureTest(String object_owner, String package_name, String object_name) {
         return "Unimplemented method 'PROCEDURE'";
     }
 
     @Override
-    public String describeObject(String p_object_name) {
+    public String describeTable(String object_owner, String object_name) {
         return "Unimplemented method 'describeObject'";
     }
 

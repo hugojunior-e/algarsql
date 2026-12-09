@@ -25,14 +25,11 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-
 import oracle.dbtools.app.Format;
 import oracle.dbtools.app.Format.Case;
 import oracle.dbtools.app.Format.Space;
 
 public class Utils {
-
-
 
     public static String formatCode(String code) {
         try {
@@ -52,7 +49,7 @@ public class Utils {
             format.options.put("useTab", false);
             format.options.put("breaksComma", Breaks.After);
             format.options.put("breaksProcArgs", false);
-            format.options.put("breaksConcat", false); //Breaks.Before
+            format.options.put("breaksConcat", false); // Breaks.Before
             format.options.put("breaksAroundLogicalConjunctions", Breaks.Before);
             format.options.put("breaksAfterSelect", false);
             format.options.put("commasPerLine", 0);
@@ -72,7 +69,6 @@ public class Utils {
         }
     }
 
-
     // ==========================================================================================
     //
     // ==========================================================================================
@@ -80,9 +76,8 @@ public class Utils {
     public static String getMyDBUser(String alias, String username) {
         String myuser = "-";
         try {
-            Connection conn =
-                    DriverManager.getConnection("jdbc:oracle:thin:@" + Constants.FARMPRD_DSN,
-                            Constants.FARMPRD_USR, Constants.FARMPRD_PWD);
+            Connection conn = DriverManager.getConnection("jdbc:oracle:thin:@" + Constants.FARMPRD_DSN,
+                    Constants.FARMPRD_USR, Constants.FARMPRD_PWD);
             Statement st = conn.createStatement();
             ResultSet rs = st.executeQuery(Constants.C_CHANGE_PASSWORD_GET_USER_FOUND
                     .replaceAll("<1>", username)
@@ -92,20 +87,19 @@ public class Utils {
                 myuser = rs.getString(2);
             }
             rs.close();
-            conn.close();  
-            return myuser;      
-        } catch(Exception exx) {
+            conn.close();
+            return myuser;
+        } catch (Exception exx) {
             return "ERROR:" + exx.getMessage();
         }
     }
-   
 
     public static String changePassword(String db_tns, String db_user, String db_password) {
         try {
             Connection conn = DriverManager.getConnection("jdbc:oracle:thin:@" + db_tns,
                     Constants.FARMPRD_USR, Constants.FARMPRD_PWD);
             Statement st = conn.createStatement();
-            st.execute(Constants.C_ORACLE_CHANGE_PASSWORD.replaceAll("<1>",db_user).replaceAll("<2>", db_password));
+            st.execute(Constants.C_ORACLE_CHANGE_PASSWORD.replaceAll("<1>", db_user).replaceAll("<2>", db_password));
             conn.close();
             return "Success Change Password for user " + db_user;
         } catch (Exception e) {
@@ -115,18 +109,37 @@ public class Utils {
 
     public static String killMySessionsOracle(String alias, String username) {
         String ret = "";
+        try (Connection conn = DriverManager.getConnection("jdbc:oracle:thin:@" + alias,
+                Constants.FARMPRD_USR, Constants.FARMPRD_PWD)) {
+            List<String> sessions_l = new ArrayList<>();
 
-        try {
-            Connection conn =
-                    DriverManager.getConnection("jdbc:oracle:thin:@" + alias,
-                            Constants.FARMPRD_USR, Constants.FARMPRD_PWD);
             Statement st = conn.createStatement();
-            st.execute( Constants.C_ORACLE_KILL_SESSIONS.replaceAll("<1>", username));
-            conn.close();
-           
-            ret = "Sessions Killed Sucessfuly! :: " + username;
+            ResultSet rs = st.executeQuery(Constants.C_ORACLE_KILL_SESSIONS.replaceAll("<1>", username));
+            while (rs.next()) {
+                sessions_l.add(rs.getString("k"));
+            }
+            rs.close();
+
+            for (String sid : sessions_l) {
+                ret += sid;
+
+                try {
+                    st.execute(sid);
+                    ret += "\nsucess";
+                } catch (Exception exx) {
+                    ret += "\nerror: " + exx.getMessage();
+                }
+            }
+
+            try {
+                ret += "\n\n\nUnlocking User:";
+                st.execute( Constants.C_ORACLE_UNLOCK_USER.replaceAll("<1>", username) );
+                ret += "\nsucess";
+            } catch (Exception exx) {
+                ret += "\nerror: " + exx.getMessage();
+            }            
         } catch (Exception e) {
-            ret = "ERROR: Database error: " + e.getMessage();
+            ret += "ERROR: Database error: " + e.getMessage();
         }
         return ret;
     }
@@ -154,7 +167,7 @@ public class Utils {
     public static Object configValue(String tag, String[] params, String username) {
 
         if (params == null) {
-            params = new String[] {"%", "%"};
+            params = new String[] { "%", "%" };
         }
 
         String fileConfig = generateFileName(username.toLowerCase() + ".db", false);
@@ -168,7 +181,8 @@ public class Utils {
             Statement st = conn.createStatement();
 
             if ("SQL_HISTORY".equals(tag)) {
-                ResultSet rs = st.executeQuery("select * from sql_history where info like '"  + params[0] + "' and dbname like '" + params[1] + "' order by 1 desc");
+                ResultSet rs = st.executeQuery("select * from sql_history where info like '" + params[0]
+                        + "' and dbname like '" + params[1] + "' order by 1 desc");
                 List<Map<String, String>> rows = new ArrayList<>();
                 while (rs.next()) {
                     Map<String, String> row = new LinkedHashMap<>();
@@ -223,10 +237,11 @@ public class Utils {
                 ret.put("columns", columnNames);
                 ret.put("columns_types", columnTypes);
                 return ret;
-            }            
+            }
 
             if ("SQL_TEMPLATES".equals(tag)) {
-                ResultSet rs = st.executeQuery("select * from sql_templates where node like '" + params[0] + "' order by node");
+                ResultSet rs = st
+                        .executeQuery("select * from sql_templates where node like '" + params[0] + "' order by node");
                 List<Map<String, Object>> rows = new ArrayList<>();
                 while (rs.next()) {
                     Map<String, Object> row = new LinkedHashMap<>();
@@ -234,7 +249,7 @@ public class Utils {
                     row.put("info", rs.getString("info"));
                     rows.add(row);
                 }
-                if ( rows.size() == 0 ) {
+                if (rows.size() == 0) {
                     st.execute("insert into sql_templates(node, info) values ('root|empty_file.sql','-')");
                     Map<String, Object> row = new LinkedHashMap<>();
                     row.put("node", "root|empty_file.sql");
@@ -271,7 +286,8 @@ public class Utils {
             Statement st = conn.createStatement();
 
             st.execute("CREATE TABLE if not exists config (node text, info text)");
-            st.execute("CREATE TABLE if not exists sql_history (dt datetime default current_timestamp, dbname text, info text)");
+            st.execute(
+                    "CREATE TABLE if not exists sql_history (dt datetime DEFAULT (datetime('now', 'localtime')), dbname text, info text)");
             st.execute("CREATE TABLE if not exists sql_templates(node text unique, info text)");
 
             // -------------------------------------------------------------
@@ -304,36 +320,36 @@ public class Utils {
             if ("SQL_TEMPLATES.SAVE".equals(tipo)) {
                 PreparedStatement ps = conn.prepareStatement("update sql_templates set info = ? where node = ?");
                 ps.setString(1, tagValue.toString());
-                ps.setString(2, tagName );
+                ps.setString(2, tagName);
                 ps.execute();
             }
 
             if ("SQL_TEMPLATES.DEL".equals(tipo)) {
-                 PreparedStatement ps = conn.prepareStatement("delete from sql_templates  where node like ?");
-                 ps.setString(1, tagName);
-                 ps.execute();
-            }   
-                     
+                PreparedStatement ps = conn.prepareStatement("delete from sql_templates  where node like ?");
+                ps.setString(1, tagName);
+                ps.execute();
+            }
+
             if ("SQL_TEMPLATES.RENAME".equals(tipo)) {
                 String newTagName = tagValue.toString();
-                PreparedStatement ps = conn.prepareStatement("update sql_templates set node = replace(node, ?, ?) where node like ?");
-                ps.setString(1, tagName.replace("|%", "") );
-                ps.setString(2, newTagName );
+                PreparedStatement ps = conn
+                        .prepareStatement("update sql_templates set node = replace(node, ?, ?) where node like ?");
+                ps.setString(1, tagName.replace("|%", ""));
+                ps.setString(2, newTagName);
                 ps.setString(3, tagName);
                 ps.execute();
-            }       
+            }
             if ("SQL_TEMPLATES.NEW".equals(tipo)) {
                 PreparedStatement ps = conn.prepareStatement("insert into sql_templates(node,info) values (?,?)");
-                ps.setString(1, tagName );
+                ps.setString(1, tagName);
                 ps.setString(2, tagValue.toString());
                 ps.execute();
-            }                     
+            }
             conn.close();
         } catch (Exception e) {
             e.printStackTrace();
         }
     }
-
 
     // ==========================================================================================
     //
@@ -373,17 +389,15 @@ public class Utils {
 
         else if (x.trim().startsWith("SELECT") || x.trim().startsWith("WITH")) {
             ret.sql_type = SQLCodeType.SELECT;
-            
+
         } else if (x.trim().startsWith("BEGIN") || x.trim().startsWith("DECLARE")) {
             ret.sql_type = SQLCodeType.PLSQL_BLOCK;
-        }
-        else {
+        } else {
             ret.sql_type = SQLCodeType.DML;
         }
 
         return ret;
     }
-
 
     // ==========================================================================================
     //
@@ -408,7 +422,7 @@ public class Utils {
             for (String h : headers) {
                 Object value = row.get(h);
                 html.append("<td>")
-                        .append(HtmlUtils.htmlEscape(value == null ? "" : String.valueOf(value)))
+                        .append((value == null ? "" : String.valueOf(value))) // HtmlUtils.htmlEscape
                         .append("</td>");
             }
             html.append("</tr>");
@@ -438,14 +452,12 @@ public class Utils {
     // ==========================================================================================
     //
     // ==========================================================================================
-    
+
     public static String nvl(Object value, String defaultValue) {
-        return value != null ? value.toString() : defaultValue;    
+        return value != null ? value.toString() : defaultValue;
     }
 
     public static String nvl(Object value) {
-        return nvl(value, "");    
+        return nvl(value, "");
     }
 }
-
-

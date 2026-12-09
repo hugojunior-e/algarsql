@@ -425,6 +425,11 @@ public class ParallelProcess extends Thread {
 
     private void csvToSql() {
         try {
+            if ( db.getDBConnection().getMetaData().getDatabaseProductName().equalsIgnoreCase("oracle") == false ) {
+                db.status_msg = "ERROR: Not Oracle Database Detected...";
+                return;
+            }
+
             String[] lines = this.csv_data.split("\n");
             String SQL = "INSERT INTO SYS.PLAN_TABLE$( ID, REMARKS ) VALUES ( ?, ? )";
             db.executeStatement("DELETE FROM SYS.PLAN_TABLE$", false, null);
@@ -440,6 +445,7 @@ public class ParallelProcess extends Thread {
 
                         colName = java.text.Normalizer
                                     .normalize(colName, java.text.Normalizer.Form.NFD)
+                                    .trim()
                                     .replaceAll("\\p{M}", "")
                                     .replaceAll("[^a-zA-Z0-9_-]", " ")
                                     .replaceAll(" ", "_")
