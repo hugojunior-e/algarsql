@@ -11,6 +11,7 @@ public class Constants {
   public static final String FARMPRD_PWD = System.getenv().getOrDefault("FARMPRD_PWD", "P7RT6L#26sql");
   public static final String FARMPRD_DSN = System.getenv().getOrDefault("FARMPRD_DSN", "exa07-scan-prd.network.ctbc:1521/FARMPRD");
   public static final String WORKDIR     = System.getenv().getOrDefault("WORKDIR", "/algarsql");
+  public static final String PY_BINARY   = System.getenv().getOrDefault("PY_BINARY", "python3");
 
   // =========================================================================================
   // SQL_ORACLE

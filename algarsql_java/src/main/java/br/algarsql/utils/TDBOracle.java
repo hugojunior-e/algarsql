@@ -209,23 +209,31 @@ public class TDBOracle extends DATABASE {
             """;
 
     public static final String C_ORACLE_SESSIONS_ORA = """
-            SELECT  x.username || '(' || count(1) over (partition by x.username order by 1) || ')' username,
-                    x.STATUS|| '(' || count(1) over (partition by x.username, x.status order by 1) || ')' status,
-                    x.sid,
-                    x.serial#,
-                    x.logon_time,
-                    x.osuser,
-                    x.machine,
-                    x.program,
-                    x.sql_id,
-                    x.client_info,
-                    sql_fulltext
-            FROM   sys.v_$sqlarea sqlarea, sys.v_$session x
-            WHERE  x.sql_hash_value = sqlarea.hash_value(+)
-            and x.sql_address = sqlarea.address(+)
-            and x.username is not null
-            AND x.status LIKE '<WHERE>'
-            ORDER BY x.username, x.status, X.LOGON_TIME
+                SELECT  --+ PARALLEL
+                        x.username || '(' || count(1) over (partition by x.username order by 1) || ')' username,
+                        x.STATUS || '(' || count(1) over (partition by x.username, x.status order by 1) || ')' status,
+                        x.sid,
+                        x.serial#,
+                        x.logon_time,
+                        x.osuser,
+                        x.machine,
+                        x.program,
+                        x.sql_id,
+                        x.client_info,
+
+                        CASE
+                            WHEN x.blocking_session IS NOT NULL THEN 'BLOCKED BY SID ' || x.blocking_session || '.' || blocking_instance
+                        END AS lock_status,
+
+                        sql_fulltext
+
+                  FROM  sys.v_$sqlarea sqlarea,
+                        sys.v_$session x
+                 WHERE  x.sql_hash_value = sqlarea.hash_value(+)
+                   AND  x.sql_address = sqlarea.address(+)
+                   AND  x.username IS NOT NULL
+                   AND x.status LIKE '<WHERE>'
+                ORDER BY x.username, x.status, X.LOGON_TIME    
             """;
 
     public static final String C_ORACLE_SESSIONS_ALGAR = """
@@ -239,6 +247,7 @@ public class TDBOracle extends DATABASE {
                         PROGRAM,
                         SQL_ID,
                         CLIENT_INFO,
+                        lock_status,
                         SQL_FULLTEXT
                 FROM <TABELA>
                WHERE STATUS LIKE '<WHERE>'
@@ -368,6 +377,7 @@ public class TDBOracle extends DATABASE {
             """;
 
          
+    private String v_sql_session;
 
     // =========================================================================
     // pingConnection
@@ -396,12 +406,12 @@ public class TDBOracle extends DATABASE {
         getDBConnection().createStatement().execute(C_ORACLE_START);
         getDBConnection().setAutoCommit(false);
 
-        this.sql_session = C_ORACLE_SESSIONS_ORA;
+        v_sql_session = C_ORACLE_SESSIONS_ORA;
 
         java.sql.Statement st = getDBConnection().createStatement();
         java.sql.ResultSet rs = st.executeQuery("SELECT OWNER || '.' || VIEW_NAME FROM ALL_VIEWS WHERE VIEW_NAME = 'VW_SESSIONS' ORDER BY OWNER");
         if ( rs.next() ) {
-            this.sql_session = C_ORACLE_SESSIONS_ALGAR.replace("<TABELA>", rs.getString(1));
+            v_sql_session = C_ORACLE_SESSIONS_ALGAR.replace("<TABELA>", rs.getString(1));
         }
         rs.close();
         st.close();
@@ -610,24 +620,24 @@ public class TDBOracle extends DATABASE {
     public String describeTable(String object_owner, String object_name) {
         String ret = "";
 
-        String sql = String.format(C_ORACLE_TABLE_DESCRIBE_COLS, object_owner, object_name);
+        String sql = String.format(C_ORACLE_TABLE_DESCRIBE_COLS, object_owner.trim().toUpperCase(), object_name.trim().toUpperCase());
         this.executeSelect(sql, false, FETCH_ALL);
         ret += "<h3>Table Columns</h3>";
         ret += Utils.htmlTable(this.col_names, this.col_data);
 
-        sql = String.format(C_ORACLE_TABLE_DESCRIBE_INDEXES, object_owner, object_name);
+        sql = String.format(C_ORACLE_TABLE_DESCRIBE_INDEXES, object_owner.trim().toUpperCase(), object_name.trim().toUpperCase());
         this.executeSelect(sql, false, FETCH_ALL);
         ret += "<h3>Table Indexes</h3>";
         ret += Utils.htmlTable(this.col_names, this.col_data);
 
 
-        sql = String.format(C_ORACLE_TABLE_DESCRIBE_TIGGERS, object_owner, object_name);
+        sql = String.format(C_ORACLE_TABLE_DESCRIBE_TIGGERS, object_owner.trim().toUpperCase(), object_name.trim().toUpperCase());
         this.executeSelect(sql, false, FETCH_ALL);
         ret += "<h3>Table Triggers</h3>";
         ret += Utils.htmlTable(this.col_names, this.col_data);
 
 
-        sql = String.format(C_ORACLE_TABLE_DESCRIBE_PROP, object_owner, object_name);
+        sql = String.format(C_ORACLE_TABLE_DESCRIBE_PROP, object_owner.trim().toUpperCase(), object_name.trim().toUpperCase());
         this.executeSelect(sql, false, FETCH_ALL);
 
         List<Map<String, Object>> col_prop = new ArrayList<>();
@@ -797,4 +807,16 @@ public class TDBOracle extends DATABASE {
         String SQL = "BEGIN " + ( status ? "DBMS_OUTPUT.ENABLE(NULL);" : "DBMS_OUTPUT.DISABLE;" ) + " END;";
         this.executeStatement(SQL, false, null);
     }    
+
+    // =========================================================================
+    // listSessions
+    // =========================================================================    
+    
+    @Override
+    public void listSessions(String status) throws Exception {
+        String sql = v_sql_session.replaceAll("<WHERE>", status);
+        this.executeSelect(sql, false, DATABASE.FETCH_ALL);
+        
+    }    
+
 }

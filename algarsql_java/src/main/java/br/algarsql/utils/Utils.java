@@ -1,6 +1,12 @@
 package br.algarsql.utils;
 
+import java.io.BufferedReader;
 import java.io.File;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 
 import java.sql.Connection;
@@ -21,7 +27,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -121,13 +127,12 @@ public class Utils {
             rs.close();
 
             for (String sid : sessions_l) {
-                ret += sid;
-
+                ret += "\n" + sid;
                 try {
                     st.execute(sid);
                     ret += "\nsucess";
                 } catch (Exception exx) {
-                    ret += "\nerror: " + exx.getMessage();
+                    ret += "\\nerror: " + exx.getMessage();;
                 }
             }
 
@@ -460,4 +465,82 @@ public class Utils {
     public static String nvl(Object value) {
         return nvl(value, "");
     }
+
+
+    public static String executePython(AtomicReference<Process> processRef, String code, String u) {
+        Path arquivo = null;
+
+        try {
+
+            String fileblocked = Paths.get(Constants.WORKDIR, "blocked.py").toString();
+
+            List<String> listNotAutorized = Files.readAllLines(
+                Path.of( fileblocked  ),
+                StandardCharsets.UTF_8
+            );
+
+            for (String x: listNotAutorized ) {
+                if ( code.contains(x) ) {
+                    return "Unauthorized Feature..[" + x + "]";
+                }
+            }
+
+
+            String tnsNames  = Files.readString(Path.of( Constants.WORKDIR + "/tnsnames.ora"));
+            String userNames = Utils.configValue("tnsSaved", null, u).toString();
+
+            arquivo = Files.createTempFile("python_", ".py");
+            Files.writeString(arquivo, code, StandardCharsets.UTF_8);
+            ProcessBuilder pb = new ProcessBuilder( Constants.PY_BINARY, arquivo.toAbsolutePath().toString() );
+            Map<String, String> env = pb.environment();
+
+
+            for ( String x : tnsNames.split("\n") ) {
+                if (x.trim().length() > 0) {
+                    String[] dados = x.split("\\|");
+                    env.put("DB_TNS_" + dados[0].trim(), dados[1].trim());
+                }
+            }
+
+            for ( String x: userNames.split("\n") ) {
+                if ( x.contains("|") ) {
+                    String[] dados = x.split("\\|");
+                    env.put("DB_PWD_" + dados[0] + "@" + dados[2], dados[1]);
+                }
+            }
+
+            pb.redirectErrorStream(true);
+            Process process = pb.start();
+            processRef.set(process);
+            StringBuilder output = new StringBuilder();
+
+            try (BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(
+                        process.getInputStream(),
+                        StandardCharsets.UTF_8))) {
+
+                String linha;
+
+                while ((linha = reader.readLine()) != null) {
+                    output.append(linha).append("\n");
+                }
+            }
+            int exitCode = process.waitFor();
+            if (exitCode != 0) {
+                output.append("\nPython finalizado com código: ").append(exitCode);
+            }
+            return output.toString();
+        } catch (Exception e) {
+            return "Erro ao executar Python: " + e.getMessage();
+
+        } finally {
+            if (arquivo != null) {
+                try {
+                    Files.deleteIfExists(arquivo);
+                } catch (IOException ignored) {
+                }
+            }
+        }
+}
+
 }

@@ -3,6 +3,8 @@ package br.algarsql.controller;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
+
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
@@ -54,6 +56,7 @@ public class DBController {
 
 
 
+    @SuppressWarnings("unchecked")
     @RequestMapping(value = "/db_execute", method = {RequestMethod.GET, RequestMethod.POST})
     public Map<String, Object> dbExecute(HttpServletRequest request, HttpServletResponse response, HttpSession session) {
         Map<String, Object> ret = new HashMap<>();
@@ -69,7 +72,8 @@ public class DBController {
         SQLCodeType sql_tipo = new SQLCodeType();
 
         try {
-            Object o = session.getAttribute("username");
+            Object o      = session.getAttribute("username");
+            Object mproc  = session.getAttribute(xTabId + ".py");
 
 
             if (o == null) {
@@ -79,6 +83,26 @@ public class DBController {
             }
             
             username = o.toString();
+
+            if ( action.equals("execute_py.start")) {
+                AtomicReference<Process> p = new AtomicReference<>();
+                String codigo  = request.getParameter("sql").toString();
+                Utils.configSave("PYTHON", codigo, "SQL_HISTORY", username);
+
+                session.setAttribute(xTabId + ".py", p);
+                String code = Utils.executePython(p, codigo, username);
+                session.removeAttribute(xTabId + ".py");
+
+                ret.put("result", code);
+                return ret;
+            }
+
+            if (action.equals("stop") &&  mproc != null ) {
+                AtomicReference<Process> p = (AtomicReference<Process>) mproc;
+                p.get().destroy();
+                session.removeAttribute(xTabId + ".py");
+            }
+
 
             if (action.equals("connect")) {
                 db = DATABASE.createConnection(
@@ -131,7 +155,7 @@ public class DBController {
                 ret.put("status_msg", "No Connections Found");
                 return ret;
             }
-
+            
             //-----------------------------------------------------------------
             // BLOCOS USANDO O CLONE DO DATABASE
             //-----------------------------------------------------------------
@@ -178,9 +202,9 @@ public class DBController {
             }
 
             if (action.equals("view_sessions")) {
+                String status = request.getParameter("status").toString();
                 db_clone = getCloneSession(session, db);
-                String sql = db.sql_session.replaceAll("<WHERE>", request.getParameter("status").toString());
-                db_clone.executeSelect(sql, false, DATABASE.FETCH_ALL);
+                db_clone.listSessions(status);
             }
 
             if (action.equals("tab_columns")) {
@@ -191,11 +215,19 @@ public class DBController {
                 sql_tipo.sql_type = SQLCodeType.NONE;
             }            
 
+
+            if (action.equals("check_status_db")) { 
+                DATABASE db_log = (db_clone == null) ? db : db_clone;    
+                ret.put("is_running", db_log.getDbInExecution());
+                return ret;                
+            }
+
+
             //-----------------------------------------------------------------
             // 
             //-----------------------------------------------------------------
 
-            if (action.equals("stop")) {
+            if ( action.equals("stop") && db != null ) {
                 db.stopExecution();
             }
 

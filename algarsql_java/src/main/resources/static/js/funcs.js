@@ -1103,7 +1103,7 @@ function js_connection_login() {
         "dbname" : id_login_database.options[id_login_database.selectedIndex].innerText
     }, async function (a) {
         if (a.status_code == 0) {
-            id_tree_obj.innerHTML = 'Finding Objects Dabatase...';
+            id_tree_obj.innerHTML = 'Searching Objects Dabatase...';
 
             ajax("/db_execute", {"action" : "tree_view_data"}, function(xx) {
                 global_var.object_dbtree = global_var.tree_objects.montaArvoreDados(xx.tree);
@@ -1328,7 +1328,30 @@ function js_db_status(in_transaction = null, in_running = null, is_connected = n
     }
 }
 
-function js_db_execute() {
+
+
+function js_db_execute_py() {
+    db_execute_params = { 
+        "action": "execute_py.start", 
+        "sql": global_var.editorSQL.getValue()
+    };
+    global_var.tm_elapsed.start();
+    showMemoArea("Running python code...");
+    changeIconStatus(true);
+    ajax("/db_execute", db_execute_params , function (a) {
+        global_var.tm_elapsed.stop();
+        showMemoArea(a.result);
+        changeIconStatus(false);
+    }, function (error) {
+        global_var.tm_elapsed.stop();
+        alert(error);
+        changeIconStatus(false);
+    });    
+}
+
+
+
+function js_db_execute_sql() {
     js_template_save_opened();
 
     id_grid_dados.innerHTML = '';
@@ -1382,6 +1405,15 @@ function js_db_execute() {
     });
 }
 
+
+function js_db_execute() {
+    const language = editor.getModel().getLanguageId();
+    if (language === "sql") {
+        js_db_execute_sql();
+    } else {
+        js_db_execute_py();
+    }    
+}
 
 function js_db_stop() {
     ajax("/db_execute", { "action": "stop", }, function (a) {
@@ -1517,6 +1549,33 @@ function js_db_fetch(append = false) {
     ==========================================================================================------------------------------------
 */
 
+let actionLanguage = null;
+
+function atualizarActionIdioma(texto) {
+    if (actionLanguage) {
+        actionLanguage.dispose();
+    }
+    actionLanguage = editor.addAction({
+        id: "Change Language Code",
+        label: texto,
+        keybindings: [],
+        contextMenuGroupId: "coders",
+        contextMenuOrder: 1.5,
+        run: () => js_window_editor_language()
+    });
+}
+
+
+function js_window_editor_language() {
+    const language = editor.getModel().getLanguageId();
+    if (language === "sql") {
+        monaco.editor.setModelLanguage(editor.getModel(), "python");
+        atualizarActionIdioma("Change Language Code to SQL");
+    } else {
+        monaco.editor.setModelLanguage(editor.getModel(), "sql");
+        atualizarActionIdioma("Change Language Code to PYTHON");
+    }
+}
 
 function js_window_create_editor_sql(sql_autostart) {
     return new Promise((resolve) => {
@@ -1690,6 +1749,9 @@ function js_window_create_editor_sql(sql_autostart) {
                 contextMenuOrder: 1.5,
                 run: () => js_format_plsql()
             });
+
+            atualizarActionIdioma("Change Language Code to PYTHON");
+
             resolve(editor);
         });
     });
@@ -1723,7 +1785,6 @@ function js_window_spliter() {
         document.onmouseup = () => (document.onmousemove = null);
     });
 }
-
 
 
 async function js_window_autostart(configBip) {
@@ -1768,6 +1829,7 @@ async function js_window_autostart(configBip) {
         editorSQL: await js_window_create_editor_sql(sql_autostart),
         bip: configBip,
         last_output: ""
+
     };
 
     global_var.grid_query.fetch_on_next_button = true;
@@ -1816,6 +1878,7 @@ async function js_window_autostart(configBip) {
         id_menu_template_name.innerText = f5_template;
         localStorage.removeItem('F5-TEMPLATE');
     }
+
 
 }
 

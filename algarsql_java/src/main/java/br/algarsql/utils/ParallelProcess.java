@@ -451,7 +451,7 @@ public class ParallelProcess extends Thread {
                                     .replaceAll(" ", "_")
                                     .toLowerCase();
 
-                        cols += ",\n       REGEXP_SUBSTR(REMARKS, '([^;]*)(;|$)', 1, " + j + ", NULL, 1) AS " + colName;
+                        cols += ",\n       REGEXP_SUBSTR(REMARKS, '([^;]*)(;|$)', 1, " + j + ", NULL, 1) AS f_" + colName;
                     }
                     if ( this.first_line_titles ) {
                         continue;

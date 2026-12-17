@@ -140,6 +140,7 @@ class TreeView {
 
             const nodeValues = [ x.id, x.parent, x.name, x.link ];
 
+
             if (nodeValues[1] == parentNode) {
                 this.writeTreeString("<span>");
 
@@ -167,7 +168,7 @@ class TreeView {
                             nodeFolderID="div${vv_div}_${nodeValues[0]}"
                             nodeType="FOLDER"
                             nodeInfo="${nodeValues[3].replaceAll('...', '|')}">
-                            ${this.mais}${this.treeIcones[1]}${nodeValues[2]}
+                            ${this.mais}${   this.treeIcones[1]  }${nodeValues[2]}
                         </a>`;
 
                     this.writeTreeString(linkHTML);                    

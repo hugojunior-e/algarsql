@@ -52,7 +52,6 @@ public abstract class DATABASE {
     private boolean                   db_direct = false;
     private String                    db_dbms = "";
     private boolean                   db_in_execution = false;
-    private boolean                   db_is_clone = false;
 
     private ScheduledExecutorService  timerPing = null;
 
@@ -63,7 +62,6 @@ public abstract class DATABASE {
     public String                     col_for_update_table = null;
 
     public String                     username = "";
-    public String                     sql_session = "";
     public SimpleDateFormat           sdf = new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm:ss");
     private String                    last_sql = "-";
 
@@ -112,7 +110,6 @@ public abstract class DATABASE {
         db.db_tns       = tns;
         db.db_direct    = db instanceof TDBOracle ? p_is_direct : true;
         db.db_name      = p_db_name;
-        db.db_is_clone  = false;
         db.timerPing    = null;
              
         return db;
@@ -120,7 +117,6 @@ public abstract class DATABASE {
 
     public static DATABASE cloneConnection( DATABASE ddb ) {
         DATABASE ddd = createConnection( ddb.db_usuario, ddb.db_senha, ddb.db_tns, ddb.db_direct, ddb.db_name );
-        ddd.db_is_clone  = true;
         return ddd;
     }
 
@@ -145,10 +141,8 @@ public abstract class DATABASE {
 
         try {
             global_con = DriverManager.getConnection(this.db_tns,this.db_usuario, this.db_senha);
-            if ( !this.db_is_clone ) {
-                this.afterConnect();
-                startPing();
-            }
+            this.afterConnect();
+            startPing();
         } catch (Exception e) {
             this.status_code = STATUS_CODE_ERR;
             this.status_msg = e.getMessage();
@@ -399,67 +393,24 @@ public abstract class DATABASE {
                 return "";
             }
 
-            if (fv instanceof Clob) {
+            if (ft.contains("CLOB") ) {
                 Clob clob = (Clob) fv;
                 return clob.getSubString(1, (int) clob.length());
             }
 
-            if (fv instanceof Blob) {
+            if (ft.contains("BLOB") ) {
                 Blob blob = (Blob) fv;
                 byte[] bytes = blob.getBytes(1, (int) blob.length());
                 return java.util.Base64.getEncoder().encodeToString(bytes);  
             }
 
-            if ( ft.contains("TIME") && ft.contains("ZONE") ) {
-                fv = global_rs.getTimestamp(fn);
-            }
-            
-            if (fv instanceof java.util.Date) {
-                return sdf.format((java.util.Date) fv);
-            }
-
-            if (fv instanceof java.time.LocalDateTime) {
-                return sdf.format(
-                    java.sql.Timestamp.valueOf((java.time.LocalDateTime) fv)
-                );
-            }
-
-            if (fv instanceof java.time.LocalDate) {
-                return sdf.format(
-                    java.sql.Date.valueOf((java.time.LocalDate) fv)
-                );
-            }
-
-            if (fv instanceof java.time.LocalTime) {
-                return sdf.format(
-                    java.sql.Time.valueOf((java.time.LocalTime) fv)
-                );
-            }
-
-            if (fv instanceof java.time.OffsetDateTime) {
-                return sdf.format(
-                    java.util.Date.from(
-                        ((java.time.OffsetDateTime) fv).toInstant()
-                    )
-                );
-            }
-
-            if (fv instanceof java.time.ZonedDateTime) {
-                return sdf.format(
-                    java.util.Date.from(
-                        ((java.time.ZonedDateTime) fv).toInstant()
-                    )
-                );
-            }
-
-            if (fv instanceof java.time.Instant) {
-                return sdf.format(
-                    java.util.Date.from((java.time.Instant) fv)
-                );
-            }
-
-            if (fv instanceof java.time.OffsetTime) {
-                return ((java.time.OffsetTime) fv).toString();
+            if ( 
+                        ft.contains("TIMESTAMP") 
+                        || ft.contains("DATE") 
+                        || ( ft.contains("TIME") && ft.contains("ZONE") )
+               ) 
+            {
+                return sdf.format( global_rs.getTimestamp(fn) );
             }
 
             return fv.toString();
@@ -527,7 +478,7 @@ public abstract class DATABASE {
                 if ( fv == null || fv.toString().isEmpty()) {
                     fv = null;
                 }
-                else if (ft.contains("DATE")) {
+                else if ( ft.contains("DATE") || ft.contains("TIMESTAMP") ) {
                     DateTimeFormatter formatter = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
                     LocalDateTime localDateTime = LocalDateTime.parse(fv.toString(), formatter);
                     fv = java.sql.Timestamp.valueOf(localDateTime);
@@ -642,5 +593,11 @@ public abstract class DATABASE {
     // =========================================================================
 
     public abstract void enableDbmsOutput(boolean status) throws Exception;    
+
+    // =========================================================================
+    // listSessions
+    // =========================================================================
+
+    public abstract void listSessions(String status) throws Exception;    
 
 }

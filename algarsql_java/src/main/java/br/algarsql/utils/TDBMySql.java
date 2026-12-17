@@ -285,6 +285,15 @@ public class TDBMySql extends DATABASE {
 
     @Override
     public void enableDbmsOutput(boolean status) throws Exception {
+    }
+
+
+    // =========================================================================
+    // listSessions
+    // =========================================================================    
+    @Override
+    public void listSessions(String status) throws Exception {
+        throw new UnsupportedOperationException("Unimplemented method 'listSessions'");
     }    
 
 }

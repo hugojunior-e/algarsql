@@ -1,5 +1,7 @@
 package br.algarsql.to;
 
+import java.sql.Clob;
+
 import br.algarsql.utils.Utils;
 
 public class DBRecord {
@@ -19,8 +21,20 @@ public class DBRecord {
         this.fieldValue = fieldValue;
     }
 
+    @Override
     public String toString() {
-        return Utils.nvl( fieldName ) + " = " + Utils.nvl( fieldValue );
+        Object value = fieldValue;
+
+        if (value instanceof Clob) {
+            try {
+                Clob clob = (Clob) value;
+                value = clob.getSubString(1, (int) clob.length());
+            } catch (Exception e) {
+                value = "[ERRO AO LER CLOB: " + e.getMessage() + "]";
+            }
+        }
+
+        return Utils.nvl(fieldName) + " = " + Utils.nvl(value);
     }
     
 }
