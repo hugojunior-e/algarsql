@@ -12,7 +12,7 @@
         <link id="id_theme_css" rel="stylesheet" href="/css/${monacoTheme}">
         <script src="/js/funcs.js"></script>
         <script src="/js/tree.js"></script>
-        <script src="/js/grid.js"></script>
+        <script src="/js/grid2.js"></script>
         <script src="/js/timer.js"></script>
     </head>
 

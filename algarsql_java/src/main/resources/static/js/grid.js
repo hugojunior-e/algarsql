@@ -12,6 +12,8 @@ class TGrid {
         this.fetch_on_next_button = false;
         this.tabela = document.getElementById(this.idTable);
         this.pager = document.getElementById(this.idTable + "_pager");
+        this.paginate = true;
+
         this.prepareControl();
     }
 
@@ -246,7 +248,7 @@ class TGrid {
         const tbody = this.tabela.createTBody();
         const inicio = (this.paginaAtual - 1) * this.limit_per_page;
         const fim = inicio + this.limit_per_page;
-        const linhas = this.dados.slice(inicio, fim);
+        const linhas = (this.paginate) ? this.dados.slice(inicio, fim) : this.dados;
 
         linhas.forEach((linha, idx) => {
             const tr = tbody.insertRow();
@@ -289,7 +291,7 @@ class TGrid {
                     link.href = '#';
                     link.onclick = (e) => {
                         e.preventDefault(); 
-                        js_window_popup('VIEW CELL', td.value, this.columns_types[idx_td].includes("BLOB") ? "BLOB": "HTML")
+                        js_window_popup('VIEW CELL', td.value, this.columns_types[idx_td].includes("BLOB") ? "BLOB": "CODE")
                     };
                     td.appendChild(link);                    
                 }
@@ -323,47 +325,49 @@ class TGrid {
             return;
         }
 
-        this.totalPaginas = Math.ceil(this.dados.length / this.limit_per_page);
+        if ( this.paginate == true ) {
+                this.totalPaginas = Math.ceil(this.dados.length / this.limit_per_page);
 
-        const btnPrev       = document.createElement("button");
-        btnPrev.textContent = "Prior";
-        btnPrev.disabled    = this.paginaAtual === 1;
-        btnPrev.onclick     = () => { this.paginaAtual--; this.desenharTabela(); };
-        this.pager.appendChild(btnPrev);
+                const btnPrev       = document.createElement("button");
+                btnPrev.textContent = "Prior";
+                btnPrev.disabled    = this.paginaAtual === 1;
+                btnPrev.onclick     = () => { this.paginaAtual--; this.desenharTabela(); };
+                this.pager.appendChild(btnPrev);
 
-        const info = document.createElement("a");
-        info.textContent = ` Page ${this.paginaAtual} / ${this.totalPaginas} `;
-        info.href = "#";
-        info.onclick = (e) => { 
-            e.preventDefault(); 
-            const pagina = prompt(`Enter page number (1-${this.totalPaginas}):`, this.paginaAtual);
-            if (pagina !== null) {
-                const paginaNum = parseInt(pagina, 10);
-                if (!isNaN(paginaNum) && paginaNum >= 1 && paginaNum <= this.totalPaginas) {
-                    this.paginaAtual = paginaNum;
-                    this.desenharTabela();
-                } else {
-                    alert(`Invalid page number. Please enter a number between 1 and ${this.totalPaginas}.`);
-                }
-            }
-        };
-        this.pager.appendChild(info);
+                const info = document.createElement("a");
+                info.textContent = ` Page ${this.paginaAtual} / ${this.totalPaginas} `;
+                info.href = "#";
+                info.onclick = (e) => { 
+                    e.preventDefault(); 
+                    const pagina = prompt(`Enter page number (1-${this.totalPaginas}):`, this.paginaAtual);
+                    if (pagina !== null) {
+                        const paginaNum = parseInt(pagina, 10);
+                        if (!isNaN(paginaNum) && paginaNum >= 1 && paginaNum <= this.totalPaginas) {
+                            this.paginaAtual = paginaNum;
+                            this.desenharTabela();
+                        } else {
+                            alert(`Invalid page number. Please enter a number between 1 and ${this.totalPaginas}.`);
+                        }
+                    }
+                };
+                this.pager.appendChild(info);
 
-        this.btnNext             = document.createElement("button");
-        this.btnNext.textContent = "Next";
-        this.btnNext.disabled    = !this.fetch_on_next_button && this.paginaAtual === this.totalPaginas;
-        this.btnNext.onclick     = () => { 
-            if (this.paginaAtual < this.totalPaginas) {
-                this.paginaAtual++; 
-                this.desenharTabela(); 
-            } else {
-                if ( this.fetch_on_next_button ) {
-                    js_db_fetch50(this);
-                }
-            }
-        };
+                this.btnNext             = document.createElement("button");
+                this.btnNext.textContent = "Next";
+                this.btnNext.disabled    = !this.fetch_on_next_button && this.paginaAtual === this.totalPaginas;
+                this.btnNext.onclick     = () => { 
+                    if (this.paginaAtual < this.totalPaginas) {
+                        this.paginaAtual++; 
+                        this.desenharTabela(); 
+                    } else {
+                        if ( this.fetch_on_next_button ) {
+                            js_db_fetch50(this);
+                        }
+                    }
+                };
 
-        this.pager.appendChild(this.btnNext);
+                this.pager.appendChild(this.btnNext);
+        }
 
         if (this.options.export) {
             ["insert", "csv", "excel","db","copy"].forEach((txt, i) => {
@@ -384,6 +388,19 @@ class TGrid {
             btnFetch.onclick = () => { js_db_fetch(); };
             this.pager.appendChild(btnFetch);
         }
+        
+        
+
+        const btnPaginate = document.createElement("button");
+        btnPaginate.textContent = this.paginate ? "No Paginate" : "Paginate";
+        btnPaginate.onclick = () => { 
+            this.paginate = !this.paginate;
+            btnPaginate.textContent = this.paginate ? "No Paginate" : "Paginate";
+            this.desenharTabela(); 
+
+        };
+        this.pager.appendChild(btnPaginate);
+
         this.report = document.createElement("span");
         this.report.style.padding    = '10px';
         this.report.style.color      = 'red';

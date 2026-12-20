@@ -142,10 +142,10 @@ function downloadString(conteudo, nomeArquivo = "arquivo.txt") {
 
 
 function configureTheme() {
-    let theme         = id_preferences_monaco_theme.value;
-    let edt           = theme == "style-dark.css" ? 'vs-dark' : 'vs';
+    let theme = id_preferences_monaco_theme.value;
+    let edt = theme == "style-dark.css" ? 'vs-dark' : 'vs';
     id_theme_css.href = '/css/' + theme;
-    global_var.editorSQL.updateOptions({ theme: edt, fontSize: id_preferences_fontsize.value  });
+    global_var.editorSQL.updateOptions({ theme: edt, fontSize: id_preferences_fontsize.value });
 }
 
 
@@ -170,7 +170,7 @@ function toSingleTable(dat) {
         tdKey.textContent = key;
         const tdValue = document.createElement("td");
         const pre = document.createElement("pre");
-        pre.textContent = value == null ? "" : String(value);
+        pre.innerHTML = value == null ? "" : String(value);
         tdValue.appendChild(pre);
         tr.appendChild(tdKey);
         tr.appendChild(tdValue);
@@ -184,10 +184,12 @@ function showMemoArea(content) {
     if (content == '@grid') {
         id_dbms_output.style.display = 'none';
         id_grid_dados.style.display = 'block';
+        id_grid_dados.parentElement.style.display = 'block';
         id_grid_dados_pager.style.display = 'block';
     } else {
         id_dbms_output.style.display = 'block';
         id_grid_dados.style.display = 'none';
+        id_grid_dados.parentElement.style.display = 'none';
         id_grid_dados_pager.style.display = 'none';
         id_dbms_output_data.innerHTML = content;
     }
@@ -200,6 +202,11 @@ function showTab(btn) {
     bloco.querySelectorAll('.tab-btn').forEach(t => t.classList.remove('active'));
     bloco.querySelectorAll('div[tag="tab' + btn.getAttribute('tag') + '"]').forEach(t => t.classList.add('active'));
     btn.classList.add('active');
+}
+
+
+function showCellValue(valor, tipo) {
+    js_window_popup("VIEW CELL", valor, tipo.includes("BLOB") ? "BLOB" : "CODE");
 }
 
 
@@ -250,13 +257,13 @@ function generateAlias(nomeTabela) {
 function changeIconStatus(running = null) {
     xx = document.getElementById("id_login_database");
 
-    if ( xx == null || xx == undefined ) {
+    if (xx == null || xx == undefined) {
         return;
     }
 
-    let idx           = id_login_database.selectedIndex;
-    let text          = idx >= 0 ? id_login_database.options[idx].innerText : "";
-    let caption       = idx >= 0 ? id_login_username.value + "@" + text : "";
+    let idx = id_login_database.selectedIndex;
+    let text = idx >= 0 ? id_login_database.options[idx].innerText : "";
+    let caption = idx >= 0 ? id_login_username.value + "@" + text : "";
     let caption_extra = "";
     if (id_login_direct.selectedIndex == 1) {
         caption_extra = " (user_exec)";
@@ -714,7 +721,7 @@ async function js_workdata_csv_to_sql_populate() {
     ajax("/db_execute", formData, function (a) {
         if (a.status_code != 0) {
             alert(a.status_msg);
-        } else {        
+        } else {
             js_db_status(in_transaction = true);
             js_global_thread_status(id_workdata_form, id_workdata_csv_to_sql_query);
         }
@@ -746,7 +753,6 @@ function js_workdata_import_view() {
             100,
             []
         );
-        global_var.grid_workdata_import.desenharTabela();
     }, null, false);
 }
 
@@ -795,7 +801,7 @@ function js_template_save_opened() {
 
 
 function js_template_close() {
-    if ( confirm("Are you sure you want to close this template?") ) {
+    if (confirm("Are you sure you want to close this template?")) {
         id_menu_template_name.innerText = "";
         global_var.editorSQL.setValue("select * from dual");
     }
@@ -887,7 +893,6 @@ function js_find_object_execute() {
                 { texto: 'export', funcao: function (item) { js_ddl_view(item.OWNER + '...' + item.OBJECT_TYPE + '...' + item.OBJECT_NAME, true); } }
             ]
         );
-        global_var.grid_find_objects.desenharTabela();
     });
 }
 
@@ -914,7 +919,6 @@ function js_view_sessions_execute() {
             a.columns_types,
             100
         );
-        global_var.grid_view_sessions.desenharTabela();
     });
 }
 
@@ -949,7 +953,6 @@ function js_recall_sql_execute() {
             ]
         );
         global_var.grid_recall_sql.columns_types[2] = 'PRE';
-        global_var.grid_recall_sql.desenharTabela();
     });
 }
 
@@ -1037,7 +1040,7 @@ function js_preferences_save() {
 */
 
 function js_tree_db_load() {
-    if ( global_var.object_dbtree == null || global_var.object_dbtree == "" ) {
+    if (global_var.object_dbtree == null || global_var.object_dbtree == "") {
         global_var.object_dbtree = 'No Connection Found';
     }
 
@@ -1058,7 +1061,7 @@ function js_connection_kill_sessions() {
             alert(a.status_msg);
         } else {
             user_database = a.status_msg + "@" + id_login_database.options[id_login_database.selectedIndex].innerText;
-            
+
             if (confirm("Kill All Sessions to user " + user_database + "?")) {
                 ajax("/db_execute", { "action": "db_kill_sessions", "username": id_login_username.value, "tns": id_login_database.value }, function (a) {
                     js_window_popup('Kill-Sessions: ' + user_database, a.status_msg);
@@ -1095,20 +1098,20 @@ function js_connection_logoff() {
 
 function js_connection_login() {
     ajax("/db_execute", {
-        "action" : "connect",
-        "usr"    : id_login_username.value,
-        "pwd"    : id_login_password.value,
-        "tns"    : id_login_database.value,
-        "direct" : id_login_direct.value,
-        "dbname" : id_login_database.options[id_login_database.selectedIndex].innerText
+        "action": "connect",
+        "usr": id_login_username.value,
+        "pwd": id_login_password.value,
+        "tns": id_login_database.value,
+        "direct": id_login_direct.value,
+        "dbname": id_login_database.options[id_login_database.selectedIndex].innerText
     }, async function (a) {
         if (a.status_code == 0) {
             id_tree_obj.innerHTML = 'Searching Objects Dabatase...';
 
-            ajax("/db_execute", {"action" : "tree_view_data"}, function(xx) {
+            ajax("/db_execute", { "action": "tree_view_data" }, function (xx) {
                 global_var.object_dbtree = global_var.tree_objects.montaArvoreDados(xx.tree);
                 global_var.object_tables = xx.object_tables;
-                global_var.object_users  = xx.object_users;
+                global_var.object_users = xx.object_users;
                 js_tree_db_load();
             });
 
@@ -1166,23 +1169,25 @@ function js_connection_form() {
 */
 
 
-function js_db_grid_editrow(row, columns, columns_types) {
+function js_db_grid_editrow(obj, row, columns, columns_types) {
     const container = document.getElementById('id_edit_row_grid_content');
     container.innerHTML = '';
     container.row = row;
     container.rowid = '';
     id_edit_row_bt_save.style.display = 'none';
 
+    const registro = obj.getRowData(row);
+
     columns.forEach((c, idx) => {
         if (idx === 0) return;
 
-        valor = row.cells[idx].value;
+        valor = registro[c];
 
-        if (c.toUpperCase() == "ROWID" || c.toUpperCase() ==  "PK_ROWID" ) {
+        if (c.toUpperCase() == "ROWID" || c.toUpperCase() == "PK_ROWID") {
             container.rowid = valor;
             id_edit_row_bt_save.style.display = '';
         } else {
-            if ( columns_types[idx - 1].includes("BLOB") ) {
+            if (columns_types[idx - 1].includes("BLOB")) {
                 valor = base64ToString(valor);
             }
             const tr = document.createElement('tr');
@@ -1208,7 +1213,7 @@ function js_db_grid_editrow(row, columns, columns_types) {
             container.appendChild(tr);
         }
     });
-    id_edit_row_grid_tablename.innerHTML = 'Edit Row: ' + id_edit_row_grid_tablename.tablename + (container.rowid  == '' ? '' : ' = ' + container.rowid  );
+    id_edit_row_grid_tablename.innerHTML = 'Edit Row: ' + id_edit_row_grid_tablename.tablename + (container.rowid == '' ? '' : ' = ' + container.rowid);
     document.getElementById('id_edit_row_grid_form').style.display = 'flex';
 }
 
@@ -1217,10 +1222,10 @@ function js_db_grid_editrow_save() {
     global_var.grid_query.columns.forEach((v, idx) => {
         if (idx == 0 || v == 'ROWID') return;
         valor = document.getElementById('id_row_edit_field_' + v).value;
-        if ( global_var.grid_query.columns_types[idx - 1].includes("BLOB") ) {
+        if (global_var.grid_query.columns_types[idx - 1].includes("BLOB")) {
             valor = stringToBase64(valor);
         }
-        itens[v]       = valor;
+        itens[v] = valor;
         itens['@' + v] = global_var.grid_query.columns_types[idx - 1];
     });
 
@@ -1239,10 +1244,8 @@ function js_db_grid_editrow_save() {
             global_var.grid_query.columns.forEach((v, idx) => {
                 if (idx == 0 || v == 'ROWID') return;
                 td = id_edit_row_grid_content.row.cells[idx];
-                if (global_var.grid_query.columns_types[idx - 1].includes("LOB") == false) {
-                    td.innerText = document.getElementById('id_row_edit_field_' + v).value;
-                }
-                td.value = document.getElementById('id_row_edit_field_' + v).value;
+                td_value = document.getElementById('id_row_edit_field_' + v).value;
+                global_var.grid_query.setColumnValue(td, td_value);
             });
         }
     });
@@ -1259,7 +1262,7 @@ function js_db_grid_editrow_save() {
 
 
 function js_ddl_view(obj, exp = false) {
-    object_name      = obj;
+    object_name = obj;
 
     if (obj instanceof Element) {
         object_name = obj.getAttribute("nodeInfo").replaceAll("|", "...");
@@ -1278,7 +1281,7 @@ function js_ddl_view(obj, exp = false) {
             downloadString(a.ddl, object_name + ".sql");
             id_message_box_text.innerHTML = "Downloaded Sucess...";
         } else {
-            js_window_popup("DDL: " + object_name, a.ddl);
+            js_window_popup("DDL: " + object_name, a.ddl, "CODE");
         }
     });
 }
@@ -1291,28 +1294,28 @@ function js_ddl_view(obj, exp = false) {
 */
 
 function js_db_execute_proc() {
-    obj   = get_sql_editor();
+    obj = get_sql_editor();
     obj_l = obj.split(".");
-    v_owner        = "%";
+    v_owner = "%";
     v_package_name = "%";
-    v_object_name  = obj; 
+    v_object_name = obj;
 
-    if ( obj_l.length == 2 ) {
+    if (obj_l.length == 2) {
         v_owner = obj_l[0];
         v_object_name = obj_l[1];
     }
 
-    if ( obj_l.length == 3 ) {
+    if (obj_l.length == 3) {
         v_owner = obj_l[0];
         v_package_name = obj_l[1];
         v_object_name = obj_l[2];
     }
 
     params = {
-        "action"       : "test_procedure", 
-        "owner"        : v_owner,
-        "package_name" : v_package_name,
-        "object_name"  : v_object_name
+        "action": "test_procedure",
+        "owner": v_owner,
+        "package_name": v_package_name,
+        "object_name": v_object_name
     };
 
 
@@ -1331,14 +1334,14 @@ function js_db_status(in_transaction = null, in_running = null, is_connected = n
 
 
 function js_db_execute_py() {
-    db_execute_params = { 
-        "action": "execute_py.start", 
+    db_execute_params = {
+        "action": "execute_py.start",
         "sql": global_var.editorSQL.getValue()
     };
     global_var.tm_elapsed.start();
     showMemoArea("Running python code...");
     changeIconStatus(true);
-    ajax("/db_execute", db_execute_params , function (a) {
+    ajax("/db_execute", db_execute_params, function (a) {
         global_var.tm_elapsed.stop();
         showMemoArea(a.result);
         changeIconStatus(false);
@@ -1346,10 +1349,11 @@ function js_db_execute_py() {
         global_var.tm_elapsed.stop();
         alert(error);
         changeIconStatus(false);
-    });    
+    });
 }
 
 
+let last_sql_executed = "";
 
 function js_db_execute_sql() {
     js_template_save_opened();
@@ -1366,19 +1370,21 @@ function js_db_execute_sql() {
     global_var.tm_elapsed.start();
     showMemoArea("Running...");
 
-    db_execute_params = { 
-        "action": "execute", 
-        "sql": sql, 
+    db_execute_params = {
+        "action": "execute",
+        "sql": sql,
         "dbms_output_status": id_view_sessions_dbms_output.value
     };
 
-    ajax("/db_execute", db_execute_params , function (a) {
+    ajax("/db_execute", db_execute_params, function (a) {
         global_var.tm_elapsed.stop();
+
+        last_sql_executed = sql;
 
         global_var.last_output = toSingleTable({
             "status": `${a.status_code} - ${a.status_msg}`,
             "output": a.dbms,
-            "sql": sql
+            "code": "<a href=# onclick=js_window_last_sql()>Show Sql Executed</a>"
         });
 
         if (a.status_code != 0) {
@@ -1391,7 +1397,6 @@ function js_db_execute_sql() {
             showMemoArea('@grid');
             id_edit_row_grid_tablename.tablename = a.for_update_table;
             global_var.grid_query.setContent(a.data, a.columns, a.columns_types, 50, [], sql);
-            global_var.grid_query.desenharTabela();
         } else {
             showMemoArea(global_var.last_output);
             js_db_status(in_transaction = true);
@@ -1412,7 +1417,7 @@ function js_db_execute() {
         js_db_execute_sql();
     } else {
         js_db_execute_py();
-    }    
+    }
 }
 
 function js_db_stop() {
@@ -1426,14 +1431,14 @@ function js_db_stop() {
 
 function js_db_explain() {
     ajax("/db_execute", { "action": "explain", "sql": get_sql_editor() }, function (a) {
-        let last_output = toSingleTable({
-            "status_code": a.status_code,
-            "status_msg": a.status_msg,
-            "timestamp": Date()
-        });
 
         if (a.status_code != 0) {
-            alert(last_output);
+            let last_output = toSingleTable({
+                "status_code": a.status_code,
+                "status_msg": a.status_msg,
+                "timestamp": Date()
+            });
+            showMemoArea(last_output);
             return;
         }
         showMemoArea(a.explain);
@@ -1470,21 +1475,21 @@ function js_db_transaction(action) {
 function js_db_describe() {
     obj = get_sql_editor();
     obj_l = obj.split(".");
-    v_owner        = "%";
-    v_object_name  = obj; 
+    v_owner = "%";
+    v_object_name = obj;
 
-    if ( obj_l.length == 2 ) {
+    if (obj_l.length == 2) {
         v_owner = obj_l[0];
         v_object_name = obj_l[1];
     }
 
     params = {
-        "action"       : "describe", 
-        "object_owner" : v_owner,
-        "object_name"  : v_object_name
+        "action": "describe",
+        "object_owner": v_owner,
+        "object_name": v_object_name
     };
 
-    if (global_var.object_tables.includes( v_object_name.toUpperCase() )) {
+    if (global_var.object_tables.includes(v_object_name.toUpperCase())) {
         ajax("/db_execute", params,
             function (a) {
                 js_window_popup("DESCRIBE: " + obj, a.describe);
@@ -1496,20 +1501,6 @@ function js_db_describe() {
 
 }
 
-function js_db_fetch50(grid) {
-    changeIconStatus(true);
-    ajax("/db_execute", { "action": "fetch", }, function (a) {
-        if (a.data.length > 0) {
-            grid.dados = grid.dados.concat(a.data);
-            grid.paginaAtual++;
-            grid.desenharTabela();
-        } else {
-            grid.btnNext.disabled = true;
-        }
-        changeIconStatus(false);
-    });
-}
-
 function js_db_fetch(append = false) {
     if (append == false) {
         changeIconStatus(true);
@@ -1518,20 +1509,20 @@ function js_db_fetch(append = false) {
     else {
         if (id_message_box_form.style.display != "flex") {
             changeIconStatus(false);
-            global_var.grid_query.desenharPaginacao();
+            global_var.grid_query.update();
             return
         }
     }
 
     ajax("/db_execute", { "action": "fetch", }, function (a) {
         if (a.data.length > 0) {
-            global_var.grid_query.dados = global_var.grid_query.dados.concat(a.data);
+            global_var.grid_query.addRows(a.data);
             id_message_box_text.innerHTML = global_var.grid_query.dados.length + " records fetched.";
             js_db_fetch(true);
         } else {
             changeIconStatus(false);
             id_message_box_form.style.display = "none";
-            global_var.grid_query.desenharPaginacao();
+            global_var.grid_query.update();
         }
     }, function (error) {
         changeIconStatus(false);
@@ -1791,9 +1782,9 @@ async function js_window_autostart(configBip) {
     var sql_autostart = null;
 
     if (window.location.href.indexOf("?template") >= 0) {
-        sql_autostart                   = window.opener.global_var.tmp_template_code;
+        sql_autostart = window.opener.global_var.tmp_template_code;
         id_menu_template_name.innerText = window.opener.global_var.tmp_template_name;
-        id_tree_obj.innerHTML           = window.opener.id_tree_obj.innerHTML;
+        id_tree_obj.innerHTML = window.opener.id_tree_obj.innerHTML;
     }
 
     if (window.location.href.indexOf("?openfile") >= 0) {
@@ -1805,10 +1796,11 @@ async function js_window_autostart(configBip) {
         object_users: [],
         object_dbtree: "",
         session_id: Date.now().toString(),
-        tm_elapsed: new TTimer(function () {
-            id_menu_stop.disabled = false;
-            id_menu_execute.disabled = true;
-        },
+        tm_elapsed: new TTimer(
+            function () {
+                id_menu_stop.disabled = false;
+                id_menu_execute.disabled = true;
+            },
             function () {
                 id_menu_stop.disabled = true;
                 id_menu_execute.disabled = false;
@@ -1817,11 +1809,19 @@ async function js_window_autostart(configBip) {
                 id_menu_timer.innerHTML = e;
             }
         ),
-        grid_query: new TGrid("id_grid_dados", { "fetch": true, "export": true, "edit": true, "sorter": true }),
-        grid_find_objects: new TGrid("id_find_object_grid"),
-        grid_view_sessions: new TGrid("id_view_sessions_grid"),
-        grid_recall_sql: new TGrid("id_recall_sql_grid"),
-        grid_workdata_import: new TGrid("id_workdata_import_grid"),
+        grid_query: new TGrid("id_grid_dados", {
+            "fetch": true, "export": true, "edit": true, "sorter": true,
+            "on_cell_view": showCellValue,
+            "on_button_fetch": js_db_fetch,
+            "on_export_data": js_export_to_file,
+            "on_row_dbl_click": js_db_grid_editrow
+        }),
+
+        grid_find_objects: new TGrid("id_find_object_grid", { "on_cell_view": showCellValue, "on_row_dbl_click": js_db_grid_editrow }),
+        grid_view_sessions: new TGrid("id_view_sessions_grid", { "on_cell_view": showCellValue, "on_row_dbl_click": js_db_grid_editrow }),
+        grid_recall_sql: new TGrid("id_recall_sql_grid", { "on_cell_view": showCellValue, "on_row_dbl_click": js_db_grid_editrow }),
+        grid_workdata_import: new TGrid("id_workdata_import_grid", { "on_cell_view": showCellValue, "on_row_dbl_click": js_db_grid_editrow }),
+
         tree_login: new TreeView('log'),
         tree_objects: new TreeView('obj'),
         tree_templates: new TreeView('tem'),
@@ -1832,13 +1832,11 @@ async function js_window_autostart(configBip) {
 
     };
 
-    global_var.grid_query.fetch_on_next_button = true;
     global_var.tree_objects.endNodeClick = "js_ddl_view";
     global_var.tree_login.endNodeClick = "js_tree_login_saved";
     global_var.tree_login.endNodeText = "nodeValue.split('/')[0] + '@' + nodeValue.split('/')[2]";
     global_var.tree_templates.endNodeClick = "js_templates_open_item";
     global_var.tree_templates.endNodeText = "nodeValue.split('|').at(-1)";
-
 
     js_window_spliter();
 
@@ -1900,6 +1898,7 @@ function js_window_popup(name, content, tp = 'HTML') {
                     font-family: 'Courier New', Courier, monospace;
                     font-size: 12px;
                     padding: 10px;
+                    <scroll>
                 }
 
                 table {
@@ -1915,6 +1914,12 @@ function js_window_popup(name, content, tp = 'HTML') {
                 th {
                     background-color: #f0f0f0;
                 }
+                textarea {
+                    width: 100%;
+                    height: calc(100% - 100px);
+                    box-sizing: border-box;
+                    resize: none;
+                }                    
           </style>    
         </head>
         <body>
@@ -1925,17 +1930,27 @@ function js_window_popup(name, content, tp = 'HTML') {
         </html>
     `;
 
-    if ( tp.toUpperCase() == "HTML" ) {
-        x = window.open('',name);
-        x.document.write( page.replaceAll('<xxxx>', content).replaceAll('<title>', name) );
+    if (tp.toUpperCase() == "HTML") {
+        x = window.open('', name);
+        x.document.write(page.replaceAll('<xxxx>', content).replaceAll('<title>', name).replaceAll("<scroll>", ""));
+        return x;
+    }
+
+    if (tp.toUpperCase() == "CODE") {
+        x = window.open('', name);
+        x.document.write(page
+            .replaceAll('<xxxx>', "<textarea spellcheck=\"false\" readonly>" + content + "</textarea>")
+            .replaceAll('<title>', name)
+            .replaceAll("<scroll>", "overflow: hidden;")
+        );
         return x;
     }
 
 
-    if ( tp.toUpperCase() == "BLOB" ) {
+    if (tp.toUpperCase() == "BLOB") {
         blob = new Blob([content], { type: tp });
-        tp    = detectMimeType(content);
-        bytes = Uint8Array.from(atob(content), c => c.charCodeAt(0)); 
+        tp = detectMimeType(content);
+        bytes = Uint8Array.from(atob(content), c => c.charCodeAt(0));
         blob = new Blob([bytes], { type: tp });
         x = window.open(URL.createObjectURL(blob), name);
         return x
@@ -1965,4 +1980,9 @@ function js_window_fileopen() {
         };
         reader.readAsText(file);
     };
+}
+
+
+function js_window_last_sql() {
+    js_window_popup('LAST_SQL', last_sql_executed);
 }

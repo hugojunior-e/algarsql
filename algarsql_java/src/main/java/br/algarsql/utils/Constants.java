@@ -62,7 +62,7 @@ public class Constants {
                     INNER JOIN blazonadm.b_Resource tb_recurso                          ON tb_conta.resource_id = tb_recurso.id
                     INNER JOIN blazonadm.B_USER tb_user                          ON tb_user.id = tb_conta.user_id
                     WHERE 1 = 1
-                    AND upper(tb_recurso.name) LIKE '%BANCO DE DADOS%PRD' -- NOME DO RECURSO
+                    AND upper(tb_recurso.name) LIKE 'BANCO DE DADOS%' -- NOME DO RECURSO
                     and upper( tb_user.USERNAME ) = upper('<1>')  --entre aq com o usuario de rede ( logado no app algarsql )
 
                     UNION
