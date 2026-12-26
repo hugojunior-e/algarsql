@@ -8,7 +8,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import br.algarsql.utils.Ldap;
-import br.algarsql.utils.Utils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 
@@ -25,29 +24,8 @@ public class HomeController {
         if ( o == null ) {
             return "redirect:/login";
         }
-
         String username = o.toString();
-
-        String monacoThemeDefault = Utils.configValue("monacoTheme", null, username).toString();
-        String monacoFontSize = Utils.configValue("monacoFontSize", null, username).toString();
-        
-        if (monacoThemeDefault.length() == 0) {
-            monacoThemeDefault = "style-dark.css";
-        };     
-
-        if (monacoFontSize.length() == 0) {
-            monacoFontSize = "12";
-        };         
-        
-        String bip = Utils.configValue("bip", null, username).toString();
-        if (bip.length() == 0) {
-            bip = "1";
-        };          
-
         model.addAttribute("login", username);
-        model.addAttribute("monacoTheme", monacoThemeDefault);
-        model.addAttribute("monacoFontSize", monacoFontSize);
-        model.addAttribute("bip", bip);
         return "index";
     }
 
@@ -61,11 +39,36 @@ public class HomeController {
     }
 
 
-    @PostMapping("/validadeLogin")
-    public String validadeLogin(@RequestParam String username, @RequestParam String password,
+    public String validadeLogin3(@RequestParam String username, @RequestParam String password,
             @RequestParam(required = false) String theme, HttpServletRequest request, HttpSession session) {
 
         boolean ok = Ldap.ldapLogin(username, password);
+
+        if (ok) {
+            session.setAttribute("username", username);
+            return "redirect:/";
+        }
+
+        return "redirect:/error";
+    }
+
+
+    @PostMapping("/validadeLogin")
+    public String validadeLogin(
+            @RequestParam String username,
+            @RequestParam String password,
+            @RequestParam(required = false) String theme,
+            HttpServletRequest request,
+            HttpSession session) {
+
+        boolean ok = false;
+
+        // Se for localhost, dispensa autenticação LDAP
+        if ("localhost".equalsIgnoreCase(request.getServerName()) || "127.0.0.1".equals(request.getServerName())) {
+            ok = true;
+        } else {
+            ok = Ldap.ldapLogin(username, password);
+        }
 
         if (ok) {
             session.setAttribute("username", username);

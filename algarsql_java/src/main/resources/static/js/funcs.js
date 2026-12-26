@@ -1,4 +1,4 @@
-﻿var global_var = {};
+﻿var appState = {};
 
 function base64ToString(base64) {
     const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
@@ -105,7 +105,7 @@ function detectMimeType(base64) {
 
 
 function playBip() {
-    if (global_var.bip == '1') {
+    if (id_preferences_bip.value == '1') {
         const ctx = new AudioContext();
 
         [600, 900].forEach((freq, i) => {
@@ -143,9 +143,9 @@ function downloadString(conteudo, nomeArquivo = "arquivo.txt") {
 
 function configureTheme() {
     let theme = id_preferences_monaco_theme.value;
-    let edt = theme == "style-dark.css" ? 'vs-dark' : 'vs';
+    let edt = theme == "style-plsql.css" ? 'vs' : 'vs-dark';
     id_theme_css.href = '/css/' + theme;
-    global_var.editorSQL.updateOptions({ theme: edt, fontSize: id_preferences_fontsize.value });
+    appState.editorSQL.updateOptions({ theme: edt, fontSize: id_preferences_fontsize.value });
 }
 
 
@@ -206,7 +206,8 @@ function showTab(btn) {
 
 
 function showCellValue(valor, tipo) {
-    js_window_popup("VIEW CELL", valor, tipo.includes("BLOB") ? "BLOB" : "CODE");
+    js_window_popup("[ VIEW CELL ]", valor, tipo.includes("BLOB") ? "BLOB" : "CODE");
+    showCellValueIndex++;
 }
 
 
@@ -292,7 +293,7 @@ function ajax(url, dataBody, jsAction = null, jsError = null, usingHeader = true
         method: "POST",
         headers: {
             "Content-Type": "application/x-www-form-urlencoded",
-            "X-Tab-ID": global_var.session_id
+            "X-Tab-ID": appState.session_id
         },
         body: new URLSearchParams(dataBody)
     };
@@ -301,7 +302,7 @@ function ajax(url, dataBody, jsAction = null, jsError = null, usingHeader = true
         options = {
             method: "POST",
             headers: {
-                "X-Tab-ID": global_var.session_id
+                "X-Tab-ID": appState.session_id
             },
             body: dataBody
         };
@@ -309,7 +310,6 @@ function ajax(url, dataBody, jsAction = null, jsError = null, usingHeader = true
 
     fetch(url, options)
         .then(response => {
-            // sessão expirou
             if (response.status === 401) {
                 window.location.href = "/login";
                 return;
@@ -574,23 +574,23 @@ function get_sql_editor_on_cursor(text_full, offset) {
 
 
 function get_sql_editor_portion() {
-    var editor = global_var.editorSQL;
+    var editor = appState.editorSQL;
 
     const model = editor.getModel();
     const position = editor.getPosition();
     const offset = model.getOffsetAt(position);
 
-    return get_sql_editor_on_cursor(global_var.editorSQL.getValue(), offset - 1);
+    return get_sql_editor_on_cursor(appState.editorSQL.getValue(), offset - 1);
 }
 
 
 function get_sql_editor() {
     if (id_div_compiler.style.display == 'flex') {
-        return global_var.editorSQL.getValue();
+        return appState.editorSQL.getValue();
     }
 
-    const selection = global_var.editorSQL.getSelection();
-    const selectedText = global_var.editorSQL.getModel().getValueInRange(selection);
+    const selection = appState.editorSQL.getSelection();
+    const selectedText = appState.editorSQL.getModel().getValueInRange(selection);
     let finalText = selectedText;
 
     if (!selectedText) {
@@ -626,8 +626,8 @@ function js_export_to_file(sql, type) {
 
 
 function js_format_plsql() {
-    const selection = global_var.editorSQL.getSelection();
-    const selectedText = global_var.editorSQL.getModel().getValueInRange(selection);
+    const selection = appState.editorSQL.getSelection();
+    const selectedText = appState.editorSQL.getModel().getValueInRange(selection);
 
     if (!selectedText) {
         alert("Select the PL/SQL code to format.");
@@ -635,7 +635,7 @@ function js_format_plsql() {
     }
 
     ajax("/format_plsql", { "code": selectedText }, function (a) {
-        global_var.editorSQL.executeEdits("", [
+        appState.editorSQL.executeEdits("", [
             {
                 range: selection,
                 text: a.newcode
@@ -652,25 +652,25 @@ function js_format_plsql() {
 function js_editor_mode_close() {
     id_div_compiler.style.display = 'none';
     id_div_compiler_spec.style.display = 'none';
-    global_var.editorSQL.setValue("select * from dual");
+    appState.editorSQL.setValue("select * from dual");
 }
 
 function js_editor_mode_goto() {
     if (id_div_compiler_spec.innerText == 'body') {
-        id_div_compiler_spec.spec = global_var.editorSQL.getValue();
-        id_div_compiler_spec.specVS = global_var.editorSQL.saveViewState();
+        id_div_compiler_spec.spec = appState.editorSQL.getValue();
+        id_div_compiler_spec.specVS = appState.editorSQL.saveViewState();
         id_div_compiler_spec.innerText = 'spec';
-        global_var.editorSQL.setValue(id_div_compiler_spec.body);
-        global_var.editorSQL.restoreViewState(id_div_compiler_spec.bodyVS);
+        appState.editorSQL.setValue(id_div_compiler_spec.body);
+        appState.editorSQL.restoreViewState(id_div_compiler_spec.bodyVS);
 
     } else {
-        id_div_compiler_spec.body = global_var.editorSQL.getValue();
-        id_div_compiler_spec.bodyVS = global_var.editorSQL.saveViewState();
+        id_div_compiler_spec.body = appState.editorSQL.getValue();
+        id_div_compiler_spec.bodyVS = appState.editorSQL.saveViewState();
         id_div_compiler_spec.innerText = 'body';
-        global_var.editorSQL.setValue(id_div_compiler_spec.spec)
-        global_var.editorSQL.restoreViewState(id_div_compiler_spec.specVS);
+        appState.editorSQL.setValue(id_div_compiler_spec.spec)
+        appState.editorSQL.restoreViewState(id_div_compiler_spec.specVS);
     }
-    global_var.editorSQL.focus();
+    appState.editorSQL.focus();
 }
 
 
@@ -683,7 +683,7 @@ function js_editor_mode_open(object_name) {
         }
 
         var code = a.ddl.split("<end_package_spec>");
-        global_var.editorSQL.setValue(code[0].trim());
+        appState.editorSQL.setValue(code[0].trim());
         if (code.length > 1) {
             id_div_compiler_spec.style.display = 'flex';
             id_div_compiler_spec.innerText = 'body';
@@ -746,7 +746,7 @@ function js_workdata_import_populate() {
 
 function js_workdata_import_view() {
     ajax("/config_workdata_load", {}, function (a) {
-        global_var.grid_workdata_import.setContent(
+        appState.grid_workdata_import.setContent(
             a.data,
             a.columns,
             a.columns_types,
@@ -792,7 +792,7 @@ function js_template_save_opened() {
         ajax("/template", {
             "action": "save",
             "name": id_menu_template_name.innerText,
-            "value": global_var.editorSQL.getValue()
+            "value": appState.editorSQL.getValue()
         },
             function (a) { }
         );
@@ -803,27 +803,32 @@ function js_template_save_opened() {
 function js_template_close() {
     if (confirm("Are you sure you want to close this template?")) {
         id_menu_template_name.innerText = "";
-        global_var.editorSQL.setValue("select * from dual");
+        appState.editorSQL.setValue("select * from dual");
     }
 }
 
 function js_templates_open_item(x) {
-    if (confirm('Open this template in new editor?')) {
+    if ( confirm("Open Template in " + (id_preferences_templates_newtab.value == '1' ? "new" : "current" ) + " Window?") ) { 
         ajax("/template", { "action": "open", "name": x.getAttribute("nodeInfo") }, function (a) {
-            global_var.tmp_template_name = x.getAttribute("nodeInfo");
-            global_var.tmp_template_code = a.code;
-            window.open("/?template");
+            if ( id_preferences_templates_newtab.value == '1' ) {
+                appState.tmp_template_name = x.getAttribute("nodeInfo");
+                appState.tmp_template_code = a.code;
+                window.open("/?template");
+            } else {
+                id_menu_template_name.innerText = x.getAttribute("nodeInfo");
+                appState.editorSQL.setValue(a.code);
+            }
         });
     }
 }
 
 function js_template_load(node_filter = null) {
     ajax("/template", { "action": "load" }, function (a) {
-        id_tree_obj.innerHTML = global_var.tree_templates.montaArvoreDados(a.templates);
+        id_tree_obj.innerHTML = appState.tree_templates.montaArvoreDados(a.templates);
 
-        global_var.tree_templates.goToNode(node_filter);
+        appState.tree_templates.goToNode(node_filter);
 
-        global_var.tree_templates.preparePopupMenu(id_tree_obj, id_popup_template, function (acao, tobj) {
+        appState.tree_templates.preparePopupMenu(id_tree_obj, id_popup_template, function (acao, tobj) {
             var info = tobj.getAttribute("nodeInfo");
             var type = tobj.getAttribute("nodeType");
             var newName = "-";
@@ -859,7 +864,7 @@ function js_template_load(node_filter = null) {
                 acao = "rename";
             }
 
-            ajax("/template", { "action": acao, "name": info, "type": type, "new_name": newName, "value": global_var.editorSQL.getValue() }, function (a) {
+            ajax("/template", { "action": acao, "name": info, "type": type, "new_name": newName, "value": appState.editorSQL.getValue() }, function (a) {
                 alert(a.status_msg);
                 js_template_load(no_to_find);
             });
@@ -882,7 +887,7 @@ function js_find_object_execute() {
             alert(a.status_msg);
             return;
         }
-        global_var.grid_find_objects.setContent(
+        appState.grid_find_objects.setContent(
             a.data,
             a.columns,
             a.columns_types,
@@ -913,7 +918,7 @@ function js_find_object_form() {
 function js_view_sessions_execute() {
     id_view_sessions_grid.innerHTML = '';
     ajax("/db_execute", { "action": "view_sessions", "status": id_view_sessions_status.value }, function (a) {
-        global_var.grid_view_sessions.setContent(
+        appState.grid_view_sessions.setContent(
             a.data,
             a.columns,
             a.columns_types,
@@ -937,7 +942,7 @@ function js_view_sessions_form() {
 function js_recall_sql_execute() {
     id_recall_sql_grid.innerHTML = '';
     ajax("/config_recall", { "database": id_recall_sql_database.value, "text": id_recall_sql_text.value }, function (a) {
-        global_var.grid_recall_sql.setContent(
+        appState.grid_recall_sql.setContent(
             a.data,
             a.columns,
             a.columns_types,
@@ -952,7 +957,7 @@ function js_recall_sql_execute() {
                 }
             ]
         );
-        global_var.grid_recall_sql.columns_types[2] = 'PRE';
+        appState.grid_recall_sql.columns_types[2] = 'PRE';
     });
 }
 
@@ -969,15 +974,6 @@ function js_recall_sql_form() {
     ==========================================================================================------------------------------------
 */
 
-
-async function js_preferences_list_files_download() {
-    const resposta = await fetch("/listarArquivosDownload", {
-        method: "POST",
-    });
-
-    const texto = await resposta.text();
-    js_window_popup("My Files:", texto);
-}
 
 async function js_preferences_import_scripts() {
     const arquivos = document.getElementById("id_preferences_arquivos").files;
@@ -1001,17 +997,94 @@ async function js_preferences_import_scripts() {
     js_template_load();
 }
 
+function js_preferences_popup_text(div, t) {
+    const icon = div.querySelector('.popup-icon');
+    div.innerHTML = '';
+    div.appendChild(icon);
+    div.appendChild(document.createTextNode(t));
+}
 
-function js_preferences_form(x = "flex") {
-    ajax("/config_get", {}, function (a) {
-        id_preferences_tns.value = a.tns;
-        id_preferences_tns_saved.value = a.tnsSaved;
-        id_preferences_monaco_theme.value = a.monacoTheme;
-        id_preferences_fontsize.value = a.monacoFontSize;
-        id_preferences_bip.value = a.bip;
-        id_preferences_form.style.display = x;
-        configureTheme();
-    });
+async function js_preferences_load() {
+    const a_conf = await fetch("/config_get", { method: "POST" });
+    a      = await a_conf.json();
+    id_preferences_tns.value = a.tns;
+    id_preferences_tns_saved.value = a.tnsSaved;
+    id_preferences_monaco_theme.value = a.monacoTheme;
+    id_preferences_fontsize.value = a.monacoFontSize;
+    id_preferences_bip.value = a.bip;
+    id_preferences_templates_newtab.value = a.templateNewTab;
+    configureTheme();
+}
+
+async function js_preferences_popup(e) {
+    x = e.getAttribute('tag');
+
+    if ( e.hasAttribute('hideMenu') ) {
+        id_popup_preferences.style.display = "none";
+    }
+
+    if ( x == "preferences") {
+        js_preferences_load();
+        id_preferences_form.style.display = "flex";
+
+        const resposta = await fetch("/listarArquivosDownload", { method: "POST" });
+        dados = await resposta.json();
+        appState.grid_preferences_myfiles.setContent(
+            dados.data,
+            ["NAME", "SIZE", "DATE"],
+            ["VARCHAR", "NUMBER", "DATETIME"],
+            100,
+            [{ texto: 'download', funcao: function (item) { js_download(item.NAME); } }]
+        );
+    }
+
+    if ( x == "to-lower" || x == "to-upper") {
+        const selection = appState.editorSQL.getSelection();
+        if (selection.isEmpty()) return;
+        const text = appState.editorSQL.getModel().getValueInRange(selection);
+        appState.editorSQL.executeEdits(x, [{
+            range: selection,
+            text: x == "to-upper" ? text.toUpperCase() : text.toLowerCase(),
+            forceMoveMarkers: true
+        }]);    
+        appState.editorSQL.setSelection(selection);
+    }
+    if ( x == "comment") {
+        appState.editorSQL.trigger("keyboard", "editor.action.blockComment");
+    }
+    if ( x == "format_sql") {
+       js_format_plsql();
+    }
+    if ( x == "indentLines" || x == "outdentLines") {
+        editor.trigger("keyboard", "editor.action." + x);   
+    }    
+    if ( x == "changeLanguage" ) {
+        const language = appState.editorSQL.getModel().getLanguageId();
+        if (language === "sql") {
+            monaco.editor.setModelLanguage(appState.editorSQL.getModel(), "python");
+            js_preferences_popup_text(e, "Change Language Code to SQL");
+        } else {
+            monaco.editor.setModelLanguage(appState.editorSQL.getModel(), "sql");
+            js_preferences_popup_text(e, "Change Language Code to PYTHON");
+        }      
+    }    
+    if ( x == "openLocalFile" ) {
+        js_window_fileopen();
+    }
+    if ( x == "closeTemplate" ) {
+        js_template_close();
+    }
+    if ( x == "hideTreeview" ) {
+        id_sidebar_tree.style.display = id_sidebar_tree.style.display == "none" ? "block" : "none";
+    }
+}
+
+
+function js_preferences_form(event) {
+    event.stopPropagation();
+    id_popup_preferences.style.display = "block";
+    id_popup_preferences.style.left    = event.clientX + "px";
+    id_popup_preferences.style.top     = event.clientY + "px";
 }
 
 function js_preferences_save() {
@@ -1020,15 +1093,14 @@ function js_preferences_save() {
         "tnsSaved": id_preferences_tns_saved.value,
         "monacoTheme": id_preferences_monaco_theme.value,
         "monacoFontSize": id_preferences_fontsize.value,
-        "bip": id_preferences_bip.value
+        "bip": id_preferences_bip.value,
+        "templateNewTab": id_preferences_templates_newtab.value
     };
 
     ajax("/config_save", r, function (a) {
-        alert(a.status_msg);
         id_preferences_form.style.display = "none";
         configureTheme();
-        global_var.config_loaded = false;
-        global_var.bip = id_preferences_bip.value;
+        appState.config_loaded = false;
     });
 }
 
@@ -1040,11 +1112,11 @@ function js_preferences_save() {
 */
 
 function js_tree_db_load() {
-    if (global_var.object_dbtree == null || global_var.object_dbtree == "") {
-        global_var.object_dbtree = 'No Connection Found';
+    if (appState.object_dbtree == null || appState.object_dbtree == "") {
+        appState.object_dbtree = 'No Connection Found';
     }
 
-    id_tree_obj.innerHTML = global_var.object_dbtree;
+    id_tree_obj.innerHTML = appState.object_dbtree;
 }
 
 
@@ -1089,9 +1161,9 @@ function js_connection_change_password() {
 function js_connection_logoff() {
     ajax("/db_execute", { "action": "logoff" }, function (a) {
         changeIconStatus();
-        global_var.object_dbtree = "";
-        global_var.object_tables = [];
-        global_var.object_users = [];
+        appState.object_dbtree = "";
+        appState.object_tables = [];
+        appState.object_users = [];
     });
 }
 
@@ -1109,9 +1181,9 @@ function js_connection_login() {
             id_tree_obj.innerHTML = 'Searching Objects Dabatase...';
 
             ajax("/db_execute", { "action": "tree_view_data" }, function (xx) {
-                global_var.object_dbtree = global_var.tree_objects.montaArvoreDados(xx.tree);
-                global_var.object_tables = xx.object_tables;
-                global_var.object_users = xx.object_users;
+                appState.object_dbtree = appState.tree_objects.montaArvoreDados(xx.tree);
+                appState.object_tables = xx.object_tables;
+                appState.object_users = xx.object_users;
                 js_tree_db_load();
             });
 
@@ -1129,7 +1201,7 @@ function js_connection_form() {
     ajax("/config_get", {}, function (a) {
         id_login_form.style.display = "flex";
 
-        if (global_var.config_loaded == false) {
+        if (appState.config_loaded == false) {
             id_login_list_tns_saved.innerHTML = "";
 
             var root = '';
@@ -1144,7 +1216,7 @@ function js_connection_form() {
                     dados = dados + root + "|" + inf[0] + "/" + inf[1] + "/" + inf[2] + "\n";
                 }
             }
-            id_login_list_tns_saved.innerHTML = global_var.tree_login.montaArvoreDados(dados);
+            id_login_list_tns_saved.innerHTML = appState.tree_login.montaArvoreDados(dados);
             id_login_database.innerHTML = "";
             var x = a.tns.split("\n");
             for (var i = 0; i < x.length; i++) {
@@ -1154,7 +1226,7 @@ function js_connection_form() {
                     id_login_database.innerHTML += "<option value=\"" + vv + "\">" + nn + "</option>";
                 }
             }
-            global_var.config_loaded = true;
+            appState.config_loaded = true;
         }
 
     });
@@ -1219,21 +1291,21 @@ function js_db_grid_editrow(obj, row, columns, columns_types) {
 
 function js_db_grid_editrow_save() {
     const itens = {};
-    global_var.grid_query.columns.forEach((v, idx) => {
+    appState.grid_query.columns.forEach((v, idx) => {
         if (idx == 0 || v == 'ROWID') return;
         valor = document.getElementById('id_row_edit_field_' + v).value;
-        if (global_var.grid_query.columns_types[idx - 1].includes("BLOB")) {
+        if (appState.grid_query.columns_types[idx - 1].includes("BLOB")) {
             valor = stringToBase64(valor);
         }
         itens[v] = valor;
-        itens['@' + v] = global_var.grid_query.columns_types[idx - 1];
+        itens['@' + v] = appState.grid_query.columns_types[idx - 1];
     });
 
     params = {
         "action": "save_row_grid",
         "itens": JSON.stringify(itens),
         "rowid": id_edit_row_grid_content.rowid,
-        "sql": global_var.grid_query.sql
+        "sql": appState.grid_query.sql
     };
 
     ajax("/db_execute", params, function (a) {
@@ -1241,11 +1313,11 @@ function js_db_grid_editrow_save() {
         if (a.status_code == 0) {
             js_db_status(in_transaction = true);
 
-            global_var.grid_query.columns.forEach((v, idx) => {
+            appState.grid_query.columns.forEach((v, idx) => {
                 if (idx == 0 || v == 'ROWID') return;
                 td = id_edit_row_grid_content.row.cells[idx];
                 td_value = document.getElementById('id_row_edit_field_' + v).value;
-                global_var.grid_query.setColumnValue(td, td_value);
+                appState.grid_query.setColumnValue(td, td_value);
             });
         }
     });
@@ -1336,17 +1408,17 @@ function js_db_status(in_transaction = null, in_running = null, is_connected = n
 function js_db_execute_py() {
     db_execute_params = {
         "action": "execute_py.start",
-        "sql": global_var.editorSQL.getValue()
+        "sql": appState.editorSQL.getValue()
     };
-    global_var.tm_elapsed.start();
+    appState.tm_elapsed.start();
     showMemoArea("Running python code...");
     changeIconStatus(true);
     ajax("/db_execute", db_execute_params, function (a) {
-        global_var.tm_elapsed.stop();
+        appState.tm_elapsed.stop();
         showMemoArea(a.result);
         changeIconStatus(false);
     }, function (error) {
-        global_var.tm_elapsed.stop();
+        appState.tm_elapsed.stop();
         alert(error);
         changeIconStatus(false);
     });
@@ -1367,7 +1439,7 @@ function js_db_execute_sql() {
     }
 
     changeIconStatus(true);
-    global_var.tm_elapsed.start();
+    appState.tm_elapsed.start();
     showMemoArea("Running...");
 
     db_execute_params = {
@@ -1377,18 +1449,18 @@ function js_db_execute_sql() {
     };
 
     ajax("/db_execute", db_execute_params, function (a) {
-        global_var.tm_elapsed.stop();
+        appState.tm_elapsed.stop();
 
         last_sql_executed = sql;
 
-        global_var.last_output = toSingleTable({
+        appState.last_output = toSingleTable({
             "status": `${a.status_code} - ${a.status_msg}`,
             "output": a.dbms,
             "code": "<a href=# onclick=js_window_last_sql()>Show Sql Executed</a>"
         });
 
         if (a.status_code != 0) {
-            showMemoArea(global_var.last_output);
+            showMemoArea(appState.last_output);
             changeIconStatus(false);
             return;
         }
@@ -1396,15 +1468,15 @@ function js_db_execute_sql() {
         if (a.sql_type == 1) {
             showMemoArea('@grid');
             id_edit_row_grid_tablename.tablename = a.for_update_table;
-            global_var.grid_query.setContent(a.data, a.columns, a.columns_types, 50, [], sql);
+            appState.grid_query.setContent(a.data, a.columns, a.columns_types, 50, [], sql);
         } else {
-            showMemoArea(global_var.last_output);
+            showMemoArea(appState.last_output);
             js_db_status(in_transaction = true);
             playBip();
         }
         changeIconStatus(false);
     }, function (error) {
-        global_var.tm_elapsed.stop();
+        appState.tm_elapsed.stop();
         alert(error);
         changeIconStatus(false);
     });
@@ -1489,7 +1561,7 @@ function js_db_describe() {
         "object_name": v_object_name
     };
 
-    if (global_var.object_tables.includes(v_object_name.toUpperCase())) {
+    if (appState.object_tables.includes(v_object_name.toUpperCase())) {
         ajax("/db_execute", params,
             function (a) {
                 js_window_popup("DESCRIBE: " + obj, a.describe);
@@ -1509,20 +1581,20 @@ function js_db_fetch(append = false) {
     else {
         if (id_message_box_form.style.display != "flex") {
             changeIconStatus(false);
-            global_var.grid_query.update();
+            appState.grid_query.update();
             return
         }
     }
 
     ajax("/db_execute", { "action": "fetch", }, function (a) {
         if (a.data.length > 0) {
-            global_var.grid_query.addRows(a.data);
-            id_message_box_text.innerHTML = global_var.grid_query.dados.length + " records fetched.";
+            appState.grid_query.addRows(a.data);
+            id_message_box_text.innerHTML = appState.grid_query.dados.length + " records fetched.";
             js_db_fetch(true);
         } else {
             changeIconStatus(false);
             id_message_box_form.style.display = "none";
-            global_var.grid_query.update();
+            appState.grid_query.update();
         }
     }, function (error) {
         changeIconStatus(false);
@@ -1539,34 +1611,6 @@ function js_db_fetch(append = false) {
     e integração com o editor Monaco.
     ==========================================================================================------------------------------------
 */
-
-let actionLanguage = null;
-
-function atualizarActionIdioma(texto) {
-    if (actionLanguage) {
-        actionLanguage.dispose();
-    }
-    actionLanguage = editor.addAction({
-        id: "Change Language Code",
-        label: texto,
-        keybindings: [],
-        contextMenuGroupId: "coders",
-        contextMenuOrder: 1.5,
-        run: () => js_window_editor_language()
-    });
-}
-
-
-function js_window_editor_language() {
-    const language = editor.getModel().getLanguageId();
-    if (language === "sql") {
-        monaco.editor.setModelLanguage(editor.getModel(), "python");
-        atualizarActionIdioma("Change Language Code to SQL");
-    } else {
-        monaco.editor.setModelLanguage(editor.getModel(), "sql");
-        atualizarActionIdioma("Change Language Code to PYTHON");
-    }
-}
 
 function js_window_create_editor_sql(sql_autostart) {
     return new Promise((resolve) => {
@@ -1593,8 +1637,8 @@ function js_window_create_editor_sql(sql_autostart) {
                     if (!word_select) return { suggestions: [] };
 
                     let word_to_filter = "";
-                    let in_list_table = global_var.object_tables.includes(word_select.toUpperCase());
-                    let in_list_users = global_var.object_users.includes(word_select.toUpperCase());
+                    let in_list_table = appState.object_tables.includes(word_select.toUpperCase());
+                    let in_list_users = appState.object_users.includes(word_select.toUpperCase());
 
                     if (in_list_table || in_list_users) {
                         word_to_filter = word_select;
@@ -1609,7 +1653,7 @@ function js_window_create_editor_sql(sql_autostart) {
                         for (let i = 0; i < info_a.length; i++) {
                             const info = info_a[i];
 
-                            if (word_select.toUpperCase() === info && global_var.object_tables.includes(info_a[i - 1])) {
+                            if (word_select.toUpperCase() === info && appState.object_tables.includes(info_a[i - 1])) {
                                 in_list_table = true;
                                 word_to_filter = info_a[i - 1];
                                 break;
@@ -1713,36 +1757,7 @@ function js_window_create_editor_sql(sql_autostart) {
                 contextMenuOrder: 1.5,
                 run: () => js_db_explain()
             });
-
-            editor.addAction({
-                id: "Open Local File",
-                label: "Open Local File",
-                keybindings: [],
-                contextMenuGroupId: "1-files",
-                contextMenuOrder: 1.5,
-                run: () => js_window_fileopen()
-            });
-
-            editor.addAction({
-                id: "Close Template",
-                label: "Close Template",
-                keybindings: [],
-                contextMenuGroupId: "1-files",
-                contextMenuOrder: 1.5,
-                run: () => js_template_close()
-            });
-
-            editor.addAction({
-                id: "Format PlSql",
-                label: "Format PlSql",
-                keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyF],
-                contextMenuGroupId: "coders",
-                contextMenuOrder: 1.5,
-                run: () => js_format_plsql()
-            });
-
-            atualizarActionIdioma("Change Language Code to PYTHON");
-
+         
             resolve(editor);
         });
     });
@@ -1771,27 +1786,29 @@ function js_window_spliter() {
         document.onmousemove = evt => {
             editorContainer.style.flex = "0 0 auto";
             editorContainer.style.height = (startHeight + (evt.clientY - startY)) + "px";
-            if (global_var.editorSQL) global_var.editorSQL.layout(); // Atualiza Monaco
+            if (appState.editorSQL) appState.editorSQL.layout(); // Atualiza Monaco
         };
         document.onmouseup = () => (document.onmousemove = null);
     });
 }
 
 
-async function js_window_autostart(configBip) {
+async function js_window_autostart() {
+    js_preferences_load();
+
     var sql_autostart = null;
 
     if (window.location.href.indexOf("?template") >= 0) {
-        sql_autostart = window.opener.global_var.tmp_template_code;
-        id_menu_template_name.innerText = window.opener.global_var.tmp_template_name;
+        sql_autostart = window.opener.appState.tmp_template_code;
+        id_menu_template_name.innerText = window.opener.appState.tmp_template_name;
         id_tree_obj.innerHTML = window.opener.id_tree_obj.innerHTML;
     }
 
     if (window.location.href.indexOf("?openfile") >= 0) {
-        sql_autostart = window.opener.global_var.tmp_datafile;
+        sql_autostart = window.opener.appState.tmp_datafile;
     }
 
-    global_var = {
+    appState = {
         object_tables: [],
         object_users: [],
         object_dbtree: "",
@@ -1821,33 +1838,43 @@ async function js_window_autostart(configBip) {
         grid_view_sessions: new TGrid("id_view_sessions_grid", { "on_cell_view": showCellValue, "on_row_dbl_click": js_db_grid_editrow }),
         grid_recall_sql: new TGrid("id_recall_sql_grid", { "on_cell_view": showCellValue, "on_row_dbl_click": js_db_grid_editrow }),
         grid_workdata_import: new TGrid("id_workdata_import_grid", { "on_cell_view": showCellValue, "on_row_dbl_click": js_db_grid_editrow }),
+        grid_preferences_myfiles: new TGrid("id_preferences_myfiles", { "on_cell_view": showCellValue, "on_row_dbl_click": js_db_grid_editrow }),
 
         tree_login: new TreeView('log'),
         tree_objects: new TreeView('obj'),
         tree_templates: new TreeView('tem'),
         config_loaded: false,
         editorSQL: await js_window_create_editor_sql(sql_autostart),
-        bip: configBip,
         last_output: ""
 
     };
 
-    global_var.tree_objects.endNodeClick = "js_ddl_view";
-    global_var.tree_login.endNodeClick = "js_tree_login_saved";
-    global_var.tree_login.endNodeText = "nodeValue.split('/')[0] + '@' + nodeValue.split('/')[2]";
-    global_var.tree_templates.endNodeClick = "js_templates_open_item";
-    global_var.tree_templates.endNodeText = "nodeValue.split('|').at(-1)";
+    appState.tree_objects.endNodeClick = "js_ddl_view";
+    appState.tree_login.endNodeClick = "js_tree_login_saved";
+    appState.tree_login.endNodeText = "nodeValue.split('/')[0] + '@' + nodeValue.split('/')[2]";
+    appState.tree_templates.endNodeClick = "js_templates_open_item";
+    appState.tree_templates.endNodeText = "nodeValue.split('|').at(-1)";
 
     js_window_spliter();
 
 
     window.addEventListener("beforeunload", function (e) {
-        localStorage.setItem('F5-CONTENT', global_var.editorSQL.getValue());
+        localStorage.setItem('F5-CONTENT', appState.editorSQL.getValue());
         localStorage.setItem('F5-TEMPLATE', id_menu_template_name.innerText);
         js_connection_logoff();
         e.preventDefault();
         e.returnValue = "";
     });
+
+    document.addEventListener("click", (event) => {
+        const popup = document.getElementById("id_popup_preferences");
+
+        if (!popup.contains(event.target)) {
+            popup.style.display = "none";
+        }
+    });    
+
+
 
     document.body.style.display = "block";
 
@@ -1868,7 +1895,7 @@ async function js_window_autostart(configBip) {
     var f5_template = localStorage.getItem('F5-TEMPLATE');
 
     if (sql_autostart == null && f5_data != null) {
-        global_var.editorSQL.setValue(f5_data);
+        appState.editorSQL.setValue(f5_data);
         localStorage.removeItem('F5-CONTENT');
     }
 
@@ -1876,8 +1903,6 @@ async function js_window_autostart(configBip) {
         id_menu_template_name.innerText = f5_template;
         localStorage.removeItem('F5-TEMPLATE');
     }
-
-
 }
 
 
@@ -1929,15 +1954,18 @@ function js_window_popup(name, content, tp = 'HTML') {
         </body>
         </html>
     `;
-
+    new_name = name;
+    if ( new_name.startsWith("[") ) {
+        new_name = new_name + " " + Date.now();
+    }
     if (tp.toUpperCase() == "HTML") {
-        x = window.open('', name);
+        x = window.open('', new_name);
         x.document.write(page.replaceAll('<xxxx>', content).replaceAll('<title>', name).replaceAll("<scroll>", ""));
         return x;
     }
 
     if (tp.toUpperCase() == "CODE") {
-        x = window.open('', name);
+        x = window.open('', new_name);
         x.document.write(page
             .replaceAll('<xxxx>', "<textarea spellcheck=\"false\" readonly>" + content + "</textarea>")
             .replaceAll('<title>', name)
@@ -1952,7 +1980,7 @@ function js_window_popup(name, content, tp = 'HTML') {
         tp = detectMimeType(content);
         bytes = Uint8Array.from(atob(content), c => c.charCodeAt(0));
         blob = new Blob([bytes], { type: tp });
-        x = window.open(URL.createObjectURL(blob), name);
+        x = window.open(URL.createObjectURL(blob), new_name);
         return x
     }
 
@@ -1975,7 +2003,7 @@ function js_window_fileopen() {
         const reader = new FileReader();
         reader.onload = (e) => {
             const content = e.target.result;
-            global_var.tmp_datafile = content;
+            appState.tmp_datafile = content;
             window.open("/?openfile")
         };
         reader.readAsText(file);

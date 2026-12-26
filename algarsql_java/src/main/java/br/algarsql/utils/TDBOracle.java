@@ -414,6 +414,21 @@ public class TDBOracle extends DATABASE {
             v_sql_session = C_ORACLE_SESSIONS_ALGAR.replace("<TABELA>", rs.getString(1));
         }
         rs.close();
+
+        if ( this.getDbDirect() ) {
+            boolean tem_role = true;
+            rs = st.executeQuery("SELECT COUNT(1) FROM SESSION_ROLES WHERE ROLE = 'RL_PR_EXEC_SQL'");
+            if ( rs.next() ) {
+                tem_role = rs.getInt(1) > 0;
+            }
+            rs.close();
+            if ( !tem_role ) {
+                this.disconnect();
+                throw new Exception("User does not have the USER_EXEC role");
+            }
+        }
+
+        
         st.close();
     }
 

@@ -185,6 +185,10 @@ public abstract class DATABASE {
         this.db_in_execution = f;
     }
 
+    public void setDbDirect(boolean b) {
+        this.db_direct = b;
+    }
+
     public boolean getDbInExecution() {
         return  this.db_in_execution;
     }

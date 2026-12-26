@@ -244,8 +244,6 @@ public class DBController {
                 session.removeAttribute(xTabId);
             }
 
-
-
             if (action.equals("commit")) {
                 db.commit();
             }

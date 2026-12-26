@@ -436,7 +436,7 @@ button:disabled {
 /* POPUP  */
 /* ======================================================================== */
 
-.popup-menu{
+/* .popup-menu{
     position:absolute;
     background:white;
     border:1px solid #ccc;
@@ -455,7 +455,97 @@ button:disabled {
 
 .popup-item:hover{
     background:#f0f0f0;
+} */
+
+.popup-menu {
+    display: none;
+    position: fixed;
+    min-width: 190px;
+    padding: 5px;
+    background: #ffffff;
+    border: 1px solid #dce2ea;
+    border-radius: 8px;
+    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.16);
+    z-index: 99999;
+    font-family: Arial, sans-serif;
+    font-size: 13px;
+    color: #263445;
 }
+
+.popup-menu::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 8px;
+    height: 100%;
+    background: linear-gradient(
+        to bottom,
+        #60a5fa,
+        #2563eb
+    );
+    border-radius: 0 8px 8px 0;
+}
+
+.popup-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+
+    min-height: 34px;
+    padding: 0 12px;
+    border-radius: 5px;
+
+    cursor: pointer;
+    user-select: none;
+}
+
+.popup-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    min-width: 24px;
+    text-align: center;
+}
+
+.popup-item:hover {
+    background: #eaf2ff;
+    color: #1769d2;
+}
+
+.popup-item:active {
+    background: #d8e7ff;
+}
+
+.popup-item[disabled] {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.popup-item[disabled]:hover {
+    background: transparent;
+    color: inherit;
+}
+
+.popup-separator {
+    height: 1px;
+    margin: 5px 7px;
+    background: #e5e9ef;
+}
+
+@keyframes popup-show {
+    from {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+
 
 dialog {
     border: none;

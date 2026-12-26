@@ -94,6 +94,11 @@ public class ConfigController {
             bip = "1";
         };
 
+        String templateNewTab = Utils.configValue("templateNewTab", null, u).toString();
+        if (templateNewTab.length() == 0) {
+            templateNewTab = "1";
+        };        
+
         String tnsNames = Files.readString(Path.of( Constants.WORKDIR + "/tnsnames.ora"));
 
         ret.put("tnsSaved", Utils.configValue("tnsSaved", null, u).toString());
@@ -101,6 +106,7 @@ public class ConfigController {
         ret.put("bip", bip);
         ret.put("monacoTheme", monacoThemeDefault);
         ret.put("monacoFontSize", monacoFontSize);
+        ret.put("templateNewTab", templateNewTab);
         return ret;
     }
 
@@ -113,12 +119,7 @@ public class ConfigController {
     public Map<String, Object> configSave(
         HttpServletResponse response,
         HttpServletRequest request,
-        HttpSession session, 
-        @RequestParam String tnsSaved,
-        @RequestParam String tns, 
-        @RequestParam String monacoTheme, 
-        @RequestParam String monacoFontSize, 
-        @RequestParam String bip
+        HttpSession session
     ) throws Exception {
         Map<String, Object> ret = new HashMap<>();
         Object o = session.getAttribute("username");
@@ -128,13 +129,19 @@ public class ConfigController {
             return ret;
         }
         String u = o.toString();
-
+        String tnsSaved = request.getParameter("tnsSaved").toString();
+        String tns= request.getParameter("tns").toString();
+        String monacoTheme= request.getParameter("monacoTheme").toString();
+        String monacoFontSize= request.getParameter("monacoFontSize").toString();
+        String bip = request.getParameter("bip").toString();
+        String templateNewTab = request.getParameter("templateNewTab").toString();
 
         Utils.configSave("tnsSaved", tnsSaved, "CONFIG", u);
         Utils.configSave("tns", tns, "CONFIG", u);
         Utils.configSave("monacoTheme", monacoTheme, "CONFIG", u);
         Utils.configSave("monacoFontSize", monacoFontSize, "CONFIG", u);
         Utils.configSave("bip", bip, "CONFIG", u);
+        Utils.configSave("templateNewTab", templateNewTab, "CONFIG", u);
         ret.put("status_msg", "Configuration saved successfully.");
     
         return ret;

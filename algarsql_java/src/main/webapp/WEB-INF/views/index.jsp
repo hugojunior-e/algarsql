@@ -9,7 +9,7 @@
 
         <script src="https://unpkg.com/monaco-editor@0.52.2/min/vs/loader.js"></script>
 
-        <link id="id_theme_css" rel="stylesheet" href="/css/${monacoTheme}">
+        <link id="id_theme_css" rel="stylesheet">
         <script src="/js/funcs.js"></script>
         <script src="/js/tree.js"></script>
         <script src="/js/grid2.js"></script>
@@ -64,7 +64,7 @@
                 <img src="/imgs/importar.png">
             </button>
 
-            <button onclick="js_preferences_form()" class="tooltip">
+            <button onclick="js_preferences_form(event)" class="tooltip">
                 <span class="tooltiptext">Preferences</span>
                 <img src="/imgs/preferences.png">
             </button>
@@ -82,15 +82,13 @@
             <span class="separator"></span>
             [<span id="id_menu_template_name" style="color:Red;font-weight: bold"></span>]
 
-
             <div id="id_title_page" style="margin-left:auto; font-size:14px;">
                 <a href="/login">[ Logout: ${login} ]</a>
             </div>
-
         </div>
 
         <div class="main">
-            <div class="sidebar">
+            <div class="sidebar" id="id_sidebar_tree">
                 <div
                     style="overflow:hidden;display:flex;justify-content:center;gap:10px;font-weight: bold;border: 1px solid #1e0101;">
                     <a href=# onclick="js_tree_db_load()">DB</a>
@@ -291,7 +289,7 @@
                                         <option value="true" selected>Use first line as titles</option>
                                         <option value="false">Don't use first line as titles</option>
                                     </select></td>
-                            </tr>                            
+                            </tr>
                             <tr>
                                 <td>CSV File:</td>
                                 <td><input type="file" id="id_workdata_csv_to_sql_filename"></td>
@@ -306,11 +304,11 @@
                                 <td></td>
 
                                 <td>
-                                   <button onclick="js_workdata_csv_to_sql_populate()">Generate SQL</button>
+                                    <button onclick="js_workdata_csv_to_sql_populate()">Generate SQL</button>
                                 </td>
                             </tr>
                         </table>
-                    </div>                    
+                    </div>
                 </div>
             </div>
         </div>
@@ -383,17 +381,27 @@
                         <div class="tab-btn" tag="3" onclick="showTab(this)">
                             Others
                         </div>
+                        <div class="tab-btn" tag="4" onclick="showTab(this)">
+                            My Files
+                        </div>                        
                     </div>
 
                     <div tag="tab1" class="tab-content active">
-                        <textarea id="id_preferences_tns" spellcheck="false"
-                            style="height: 290px;resize: none;" readonly></textarea>
+                        <textarea id="id_preferences_tns" spellcheck="false" style="height: 290px;resize: none;"
+                            readonly></textarea>
                     </div>
 
                     <div tag="tab2" class="tab-content">
                         <textarea id="id_preferences_tns_saved" spellcheck="false"
                             style="height: 290px;resize: none;"></textarea>
                     </div>
+                    
+                    <div tag="tab4" class="tab-content">
+                         <div class="grid">
+                            <table id="id_preferences_myfiles" title="Dbl Click to Edit"></table>
+                         </div>
+                    </div>
+
                     <div tag="tab3" class="tab-content">
                         <table>
                             <tr>
@@ -411,29 +419,45 @@
                                         <option value="0">No</option>
                                     </select></td>
                             </tr>
-
+                            
+                            <tr>
+                                <td>Open Templates in new Tab:</td>
+                                <td><select id="id_preferences_templates_newtab">
+                                        <option value="1">Yes</option>
+                                        <option value="0">No</option>
+                                    </select></td>
+                            </tr>
+                            
+<!--
+                            <tr>
+                                <td>Show Minimap Editor:</td>
+                                <td><select id="id_preferences_editor_minimap">
+                                        <option value="1">Yes</option>
+                                        <option value="0">No</option>
+                                    </select></td>
+                            </tr>
+-->
                             <tr>
                                 <td>Font Size:</td>
                                 <td>
-                                    <input type="number" id="id_preferences_fontsize" min="8" max="32" value="${monacoFontSize}"
-                                        onchange="configureTheme()">                                    
+                                    <input type="number" id="id_preferences_fontsize" min="8" max="32"
+                                        value="${monacoFontSize}" onchange="configureTheme()">
                                 </td>
-                            </tr>    
-                            
+                            </tr>
+
                             <tr>
                                 <td>Import Scripts:</td>
                                 <td>
-                                    <input type="file" id="id_preferences_arquivos"  webkitdirectory directory multiple>
+                                    <input type="file" id="id_preferences_arquivos" webkitdirectory directory multiple>
                                     <button type="button" onclick="js_preferences_import_scripts()">
                                         import scripts
-                                    </button>                                    
+                                    </button>
                                 </td>
-                            </tr> 
+                            </tr>
                         </table>
                     </div>
 
                     <button onclick="js_preferences_save()">Save</button>
-                    <button onclick="js_preferences_list_files_download()">List My Files</button>
                 </div>
             </div>
         </div>
@@ -521,17 +545,82 @@
 
 
         <div class="popup-menu" id="id_popup_template">
-            <div class="popup-item" tag=newfile tagCondition="FOLDER">New File</div>
-            <div class="popup-item" tag=delete>Delete</div>
-            <div class="popup-item" tag=rename>Rename</div>
-            <div class="popup-item" tag=moveto>Move to</div>
+            <div class="popup-item" tag=newfile tagCondition="FOLDER">
+                <span class="popup-icon">📝</span>New File
+            </div>
+            <div class="popup-item" tag=delete>
+                <span class="popup-icon">❌</span>Delete
+            </div>
+            <div class="popup-item" tag=rename>
+                <span class="popup-icon">🖊️</span>Rename
+            </div>
+            <div class="popup-item" tag=moveto>
+                <span class="popup-icon">📂</span>Move to
+            </div>
         </div>
+
+
+
+        <div class="popup-menu" id="id_popup_preferences">
+            <div class="popup-item" onclick="js_preferences_popup(this)" tag="preferences" hideMenu>
+                <span class="popup-icon">⚙️</span> Preferences
+            </div>
+
+            <div class="popup-item" onclick="js_preferences_popup(this)" tag="hideTreeview">
+                <span class="popup-icon">👁️‍🗨️</span> Hide/Show Treeview
+            </div>            
+
+            <div class="popup-separator"></div>
+
+            <div class="popup-item" onclick="js_preferences_popup(this)" tag="to-upper">
+                <span class="popup-icon">➜</span> UPPER
+            </div>
+
+            <div class="popup-item" onclick="js_preferences_popup(this)" tag="to-lower">
+                <span class="popup-icon">➜</span> lower
+            </div>
+
+            <div class="popup-separator"></div>
+
+            <div class="popup-item" onclick="js_preferences_popup(this)" tag="comment">
+                <span class="popup-icon">//</span> Comment/Uncomment
+            </div>
+
+            <div class="popup-item" onclick="js_preferences_popup(this)" tag="format_sql">
+                <span class="popup-icon">✨</span> Format SQL
+            </div>
+
+            <div class="popup-separator"></div>
+
+            <div class="popup-item" onclick="js_preferences_popup(this)" tag="indentLines">
+                <span class="popup-icon">⏩</span> Ident Lines
+            </div>
+
+            <div class="popup-item" onclick="js_preferences_popup(this)" tag="outdentLines">
+                <span class="popup-icon">◀️</span> Outdent Lines
+            </div>
+
+            <div class="popup-separator"></div>
+
+            <div class="popup-item" onclick="js_preferences_popup(this)" tag="changeLanguage">
+                <span class="popup-icon">💻</span> Change Language Code to PYTHON
+            </div>
+
+            <div class="popup-item" onclick="js_preferences_popup(this)" tag="openLocalFile" hideMenu>
+                <span class="popup-icon">📂</span> Open Local File
+            </div>
+
+            <div class="popup-item" onclick="js_preferences_popup(this)" tag="closeTemplate" hideMenu>
+                <span class="popup-icon">✖️</span> Close Template
+            </div>
+        </div>
+
 
         <div id="id_tooltip"></div>
 
 
         <script>
-            js_window_autostart('${bip}');
+            js_window_autostart();
         </script>
 
 

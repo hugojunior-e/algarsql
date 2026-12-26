@@ -94,7 +94,7 @@ class TreeView {
 
                 id_popup.querySelectorAll("[tagCondition]").forEach(item => {
                     const condition = item.getAttribute("tagCondition");
-                    item.style.display = (condition == this.clickedLink.getAttribute("nodeType")) ? "block" : "none";
+                    item.style.display = (condition == this.clickedLink.getAttribute("nodeType")) ? "flex" : "none";
                 });
                 
                 id_popup.style.display = "block";

@@ -5,6 +5,7 @@ import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -13,6 +14,13 @@ import java.util.TreeSet;
 import br.algarsql.to.DBRecord;
 
 public class TDBPosgreSql extends DATABASE {
+  public static final String C_POSTGRESQL_LISTSESSIONS = """
+        SELECT * 
+          FROM PG_STAT_ACTIVITY 
+         WHERE USENAME IS NOT NULL
+           and (CASE WHEN STATE = 'idle' THEN 'INACTIVE' ELSE 'ACTIVE' END) LIKE '<STATUS>'
+        ORDER BY USENAME
+  """;
   public static final String C_POSTGRESQL_TREE = """
         WITH xxx AS
         (
@@ -42,6 +50,63 @@ public class TDBPosgreSql extends DATABASE {
         ORDER BY "OWNER", "OBJECT_TYPE", "OBJECT_NAME"
       """; 
 
+  public static final String C_POSTGRESQL_TABLE_DESCRIBE_COLS = """
+        SELECT
+            ordinal_position,
+            column_name,
+            data_type,
+            is_nullable,
+            column_default,
+            character_maximum_length,
+            numeric_precision,
+            numeric_scale,
+            udt_name
+        FROM information_schema.columns
+        WHERE upper(table_schema) like upper( '%s' )
+          AND upper(table_name) = upper( '%s' )
+        ORDER BY ordinal_position
+      """;
+
+  public static final String C_POSTGRESQL_TABLE_DESCRIBE_INDEXES = """
+        SELECT
+            indexname AS index_name,
+            indexdef AS index_definition
+        FROM pg_indexes
+        WHERE upper(schemaname) like upper('%s')
+          AND upper(tablename) = upper('%s')
+        ORDER BY indexname
+      """;
+
+  public static final String C_POSTGRESQL_TABLE_DESCRIBE_TRIGGERS = """
+        SELECT
+            trigger_name,
+            event_manipulation,
+            action_timing,
+            action_statement
+        FROM information_schema.triggers
+        WHERE upper( trigger_schema ) like upper('%s')
+          AND upper( event_object_table ) = upper('%s')
+        ORDER BY trigger_name
+      """;
+
+  public static final String C_POSTGRESQL_TABLE_DESCRIBE_PROP = """
+        SELECT
+            n.nspname AS owner,
+            c.relname AS table_name,
+            c.relkind AS relation_type,
+            pg_catalog.pg_get_userbyid(c.relowner) AS owner_name,
+            pg_catalog.pg_size_pretty(pg_catalog.pg_relation_size(c.oid)) AS table_size,
+            pg_catalog.pg_size_pretty(pg_catalog.pg_total_relation_size(c.oid)) AS total_size,
+            c.reltuples AS estimated_rows,
+            obj_description(c.oid, 'pg_class') AS table_comment
+        FROM pg_catalog.pg_class c
+        JOIN pg_catalog.pg_namespace n
+          ON n.oid = c.relnamespace
+        WHERE upper(n.nspname) like upper( '%s' )
+          AND upper(c.relname) = upper('%s')
+          AND c.relkind IN ('r', 'p')
+      """;
+
 
 
 
@@ -53,6 +118,7 @@ public class TDBPosgreSql extends DATABASE {
     @Override
     public void afterConnect() throws Exception {
         getDBConnection().setAutoCommit(true);
+        getDBConnection().createStatement().execute("SET application_name = 'ALGAR SQL'");
     }
 
     @Override
@@ -176,7 +242,51 @@ public class TDBPosgreSql extends DATABASE {
 
     @Override
     public String describeTable(String object_owner, String object_name) {
-        return "Unimplemented method 'describeObject'";
+        if (object_owner == null || object_owner.isBlank()
+                || object_name == null || object_name.isBlank()) {
+            return "Erro: owner e name são obrigatórios.";
+        }
+
+        String owner = sqlLiteral(object_owner.trim());
+        String name = sqlLiteral(object_name.trim());
+        StringBuilder ret = new StringBuilder();
+
+        String sql = String.format(C_POSTGRESQL_TABLE_DESCRIBE_COLS, owner, name);
+        executeSelect(sql, false, FETCH_ALL);
+        ret.append("<h3>Table Columns</h3>");
+        ret.append(Utils.htmlTable(col_names, col_data));
+
+        sql = String.format(C_POSTGRESQL_TABLE_DESCRIBE_INDEXES, owner, name);
+        executeSelect(sql, false, FETCH_ALL);
+        ret.append("<h3>Table Indexes</h3>");
+        ret.append(Utils.htmlTable(col_names, col_data));
+
+        sql = String.format(C_POSTGRESQL_TABLE_DESCRIBE_TRIGGERS, owner, name);
+        executeSelect(sql, false, FETCH_ALL);
+        ret.append("<h3>Table Triggers</h3>");
+        ret.append(Utils.htmlTable(col_names, col_data));
+
+        sql = String.format(C_POSTGRESQL_TABLE_DESCRIBE_PROP, owner, name);
+        executeSelect(sql, false, FETCH_ALL);
+
+        List<Map<String, Object>> colProp = new ArrayList<>();
+        for (Map<String, Object> row : col_data) {
+            for (Map.Entry<String, Object> entry : row.entrySet()) {
+                Map<String, Object> property = new HashMap<>();
+                property.put("Property", entry.getKey());
+                property.put("Value", entry.getValue());
+                colProp.add(property);
+            }
+        }
+
+        ret.append("<h3>Table Properties</h3>");
+        ret.append(Utils.htmlTable(List.of("Property", "Value"), colProp));
+
+        return ret.toString();
+    }
+
+    private String sqlLiteral(String value) {
+        return value.replace("'", "''");
     }
 
 
@@ -205,7 +315,7 @@ public class TDBPosgreSql extends DATABASE {
 
             if ("TABLE".equals(objectType)
                     || "VIEW".equals(objectType)) {
-                global_tree_tables.add(objectName);
+                global_tree_tables.add(objectName.toUpperCase());
 
                 if (owner != null) {
                     users.add(owner);
@@ -321,7 +431,7 @@ public class TDBPosgreSql extends DATABASE {
 
     @Override
     public void afterExecuteStatement() throws Exception {
-        throw new UnsupportedOperationException("Unimplemented method 'afterExecuteStatement'");
+        
     }    
 
     // =========================================================================
@@ -337,7 +447,7 @@ public class TDBPosgreSql extends DATABASE {
     // =========================================================================    
     @Override
     public void listSessions(String status) throws Exception {
-        throw new UnsupportedOperationException("Unimplemented method 'listSessions'");
+        this.executeSelect(C_POSTGRESQL_LISTSESSIONS.replaceAll("<STATUS>", status), false, FETCH_ALL);
     }    
 
 }

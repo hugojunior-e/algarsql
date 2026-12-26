@@ -5,6 +5,7 @@ import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -14,7 +15,14 @@ import java.util.TreeSet;
 import br.algarsql.to.DBRecord;
 
 public class TDBMySql extends DATABASE {
-
+    public static final String C_MYSQL_LISTSESSIONS = """
+        SELECT * 
+          FROM INFORMATION_SCHEMA.PROCESSLIST
+         WHERE USER IS NOT NULL
+           AND COMMAND <> 'Daemon'    
+           AND (CASE WHEN COMMAND = 'Sleep' THEN 'ACTIVE' ELSE 'INACTIVE' END) LIKE '<STATUS>'
+    """;
+    
     public static final String C_MYSQL_TREE = """
                   SELECT *
                   FROM (
@@ -66,6 +74,79 @@ public class TDBMySql extends DATABASE {
             ORDER BY TABLE_SCHEMA, ORDINAL_POSITION
             """;
 
+    public static final String C_MYSQL_TABLE_DESCRIBE_COLS = """
+            SELECT
+                COLUMN_NAME,
+                ORDINAL_POSITION,
+                COLUMN_DEFAULT,
+                IS_NULLABLE,
+                DATA_TYPE,
+                CHARACTER_MAXIMUM_LENGTH,
+                NUMERIC_PRECISION,
+                NUMERIC_SCALE,
+                COLUMN_KEY,
+                EXTRA,
+                COLUMN_COMMENT
+            FROM INFORMATION_SCHEMA.COLUMNS
+            WHERE upper(TABLE_SCHEMA) like upper('%s')
+              AND upper(TABLE_NAME) = upper('%s')
+            ORDER BY ORDINAL_POSITION
+            """;
+
+    public static final String C_MYSQL_TABLE_DESCRIBE_INDEXES = """
+            SELECT
+                INDEX_NAME,
+                INDEX_TYPE,
+                NON_UNIQUE,
+                SEQ_IN_INDEX,
+                COLUMN_NAME,
+                COLLATION,
+                CARDINALITY,
+                NULLABLE,
+                INDEX_COMMENT
+            FROM INFORMATION_SCHEMA.STATISTICS
+            WHERE upper(TABLE_SCHEMA) like upper('%s')
+              AND upper(TABLE_NAME) = upper('%s')
+            ORDER BY INDEX_NAME, SEQ_IN_INDEX
+            """;
+
+    public static final String C_MYSQL_TABLE_DESCRIBE_TRIGGERS = """
+            SELECT
+                TRIGGER_NAME,
+                EVENT_MANIPULATION,
+                EVENT_OBJECT_TABLE,
+                ACTION_TIMING,
+                ACTION_STATEMENT
+            FROM INFORMATION_SCHEMA.TRIGGERS
+            WHERE upper(TRIGGER_SCHEMA) like upper('%s')
+              AND upper(EVENT_OBJECT_TABLE) = 'upper(%s')
+            ORDER BY TRIGGER_NAME
+            """;
+
+    public static final String C_MYSQL_TABLE_DESCRIBE_PROP = """
+            SELECT
+                TABLE_SCHEMA AS OWNER,
+                TABLE_NAME,
+                TABLE_TYPE,
+                ENGINE,
+                TABLE_ROWS,
+                AVG_ROW_LENGTH,
+                DATA_LENGTH,
+                MAX_DATA_LENGTH,
+                INDEX_LENGTH,
+                DATA_FREE,
+                AUTO_INCREMENT,
+                CREATE_TIME,
+                UPDATE_TIME,
+                CHECK_TIME,
+                TABLE_COLLATION,
+                CREATE_OPTIONS,
+                TABLE_COMMENT
+            FROM INFORMATION_SCHEMA.TABLES
+            WHERE upper(TABLE_SCHEMA) like upper('%s')
+              AND upper(TABLE_NAME) = upper('%s')
+            """;
+
 
     @Override
     protected void pingConnection() {
@@ -75,6 +156,7 @@ public class TDBMySql extends DATABASE {
     @Override
     public void afterConnect() throws Exception {
         getDBConnection().setAutoCommit(false);
+        //getDBConnection().createStatement().execute("SET SESSION program_name = 'ALGAR SQL'");
     }
 
     @Override
@@ -134,7 +216,53 @@ public class TDBMySql extends DATABASE {
 
     @Override
     public String describeTable(String object_owner, String object_name) {
-        return "Unimplemented method 'describeObject'";
+        if (object_owner == null || object_owner.isBlank()
+                || object_name == null || object_name.isBlank()) {
+            return "Erro: owner e name são obrigatórios.";
+        }
+
+        String owner = sqlLiteral(object_owner.trim());
+        String name = sqlLiteral(object_name.trim());
+        StringBuilder ret = new StringBuilder();
+
+        String sql = String.format(C_MYSQL_TABLE_DESCRIBE_COLS, owner, name);
+        executeSelect(sql, false, FETCH_ALL);
+        ret.append("<h3>Table Columns</h3>");
+        ret.append(Utils.htmlTable(col_names, col_data));
+
+        sql = String.format(C_MYSQL_TABLE_DESCRIBE_INDEXES, owner, name);
+        executeSelect(sql, false, FETCH_ALL);
+        ret.append("<h3>Table Indexes</h3>");
+        ret.append(Utils.htmlTable(col_names, col_data));
+
+        sql = String.format(C_MYSQL_TABLE_DESCRIBE_TRIGGERS, owner, name);
+        executeSelect(sql, false, FETCH_ALL);
+        ret.append("<h3>Table Triggers</h3>");
+        ret.append(Utils.htmlTable(col_names, col_data));
+
+        sql = String.format(C_MYSQL_TABLE_DESCRIBE_PROP, owner, name);
+        executeSelect(sql, false, FETCH_ALL);
+
+        List<Map<String, Object>> colProp = new ArrayList<>();
+        for (Map<String, Object> row : col_data) {
+            for (Map.Entry<String, Object> entry : row.entrySet()) {
+                Map<String, Object> property = new HashMap<>();
+                property.put("Property", entry.getKey());
+                property.put("Value", entry.getValue());
+                colProp.add(property);
+            }
+        }
+
+        ret.append("<h3>Table Properties</h3>");
+        ret.append(Utils.htmlTable(List.of("Property", "Value"), colProp));
+
+        return ret.toString();
+    }
+
+    private String sqlLiteral(String value) {
+        return value
+                .replace("\\", "\\\\")
+                .replace("'", "''");
     }
 
     @Override
@@ -161,7 +289,7 @@ public class TDBMySql extends DATABASE {
                     .append('\n');
 
             if ("TABLE".equals(objectType) || "VIEW".equals(objectType)) {
-                global_tree_tables.add(objectName);
+                global_tree_tables.add(objectName.toUpperCase());
                 users.add(owner);
             }
         }
@@ -276,7 +404,6 @@ public class TDBMySql extends DATABASE {
 
     @Override
     public void afterExecuteStatement() throws Exception {
-        throw new UnsupportedOperationException("Unimplemented method 'afterExecuteStatement'");
     }
     
     // =========================================================================
@@ -293,7 +420,7 @@ public class TDBMySql extends DATABASE {
     // =========================================================================    
     @Override
     public void listSessions(String status) throws Exception {
-        throw new UnsupportedOperationException("Unimplemented method 'listSessions'");
+        this.executeSelect(C_MYSQL_LISTSESSIONS.replaceAll("<STATUS>", status), false, FETCH_ALL);
     }    
 
 }
