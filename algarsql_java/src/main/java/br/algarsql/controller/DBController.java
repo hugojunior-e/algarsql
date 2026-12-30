@@ -272,6 +272,7 @@ public class DBController {
                     db.executeStatement(sql, true, null);
                 }
                 if (sql_tipo.sql_type == SQLCodeType.COMPILE) {
+                    db.setDbInCompiler(true);
                     db.executeStatement(sql, false, null);
                     if (db.status_code == 0) {
                         db.allErrors(sql_tipo.object_owner, sql_tipo.object_name);

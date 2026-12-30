@@ -58,25 +58,20 @@ public class TDBOracle extends DATABASE {
             """;
 
     public static final String C_ORACLE_TABLE_DESCRIBE_INDEXES = """
-            select (SELECT decode(UNIQUENESS,'UNIQUE','UNIQUE','NORMAL')
-                      FROM ALL_INDEXES
-                     WHERE OWNER = vw.table_owner
-                       and INDEX_NAME = vw.INDEX_NAME) INDEX_TYPE,
-                   vw.*
+            select decode(aa.UNIQUENESS,'UNIQUE','UNIQUE','NORMAL') INDEX_TYPE,
+                   vw.*,
+                   aa.status
               from (
                       SELECT index_name,
                              table_owner,
-                             RTRIM(
-                                 XMLAGG(
-                                     XMLELEMENT(e, column_name || ',')
-                                     ORDER BY column_position
-                                 ).EXTRACT('//text()'),
-                             ',') campos
+                             LISTAGG(column_name, ', ') WITHIN GROUP (ORDER BY column_position) INDEX_COLUMNS
                         FROM all_ind_columns t
                        WHERE table_owner like '%s'
                          and table_name = UPPER('%s')
                        GROUP BY index_name, table_owner
-                   ) vw
+                   ) vw, ALL_INDEXES aa
+               where aa.OWNER = vw.table_owner
+                 and aa.INDEX_NAME = vw.INDEX_NAME     
              order by 1
             """;
 
@@ -198,6 +193,14 @@ public class TDBOracle extends DATABASE {
                   AND upper(s.text) LIKE upper('%<2>%')
                 group by s.owner, s.name, s.type
             )
+                UNION 
+            select * from (
+                SELECT OWNER, 
+                       TRIGGER_NAME name,
+                       'TRIGGER' type, 
+                       'by trigger' method 
+                FROM ALL_TRIGGERS            
+            )    
              """;
 
     public static final String C_ORACLE_ALL_TAB_COLUMNS = """
@@ -415,9 +418,9 @@ public class TDBOracle extends DATABASE {
         }
         rs.close();
 
-        if ( this.getDbDirect() ) {
+        if ( !this.getDbDirect() ) {
             boolean tem_role = true;
-            rs = st.executeQuery("SELECT COUNT(1) FROM SESSION_ROLES WHERE ROLE = 'RL_PR_EXEC_SQL'");
+            rs = st.executeQuery("SELECT COUNT(1) FROM SESSION_ROLES WHERE ROLE like '%EXEC%'");
             if ( rs.next() ) {
                 tem_role = rs.getInt(1) > 0;
             }

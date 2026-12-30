@@ -342,7 +342,7 @@ public class ParallelProcess extends Thread {
                     
                     for ( Map<String, Object> info : db.col_data ) {
                         for (int idx = 0; idx < info.size(); idx++) {
-                            String value = info.get( db.col_names.get(i) ).toString();
+                            String value = info.get( db.col_names.get(idx) ).toString();
                             line += ";" + value;
                         }
                         fw.write(line + "\n");

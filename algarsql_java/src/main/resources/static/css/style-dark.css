@@ -500,6 +500,14 @@ button:disabled {
     user-select: none;
 }
 
+.popup-item .shortcut {
+    margin-left: auto;
+    padding-left: 20px;
+    font-size: 11px;
+    color: #888;
+    white-space: nowrap;
+}
+
 .popup-icon {
     display: inline-flex;
     align-items: center;

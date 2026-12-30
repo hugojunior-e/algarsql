@@ -7,7 +7,8 @@
         <meta charset="UTF-8">
         <title>AlgarSQL</title>
 
-        <script src="https://unpkg.com/monaco-editor@0.52.2/min/vs/loader.js"></script>
+        <!-- <script src="https://unpkg.com/monaco-editor@0.52.2/min/vs/loader.js"></script> -->
+        <script src="/js/monaco/vs/loader.js"></script>
 
         <link id="id_theme_css" rel="stylesheet">
         <script src="/js/funcs.js"></script>
@@ -71,10 +72,10 @@
 
             <span class="separator"></span>
 
-            <span style="cursor:pointer" onclick="js_view_sessions_form()" class="tooltip">
+            <button onclick="js_view_sessions_form()" class="tooltip">
                 <span class="tooltiptext">View Sessions</span>
                 <span id="id_menu_db"></span>
-            </span>
+            </button>
 
             <span class="separator"></span>
             <span id="id_menu_timer" style="width:100px;text-align: center;">00:00:00</span>
@@ -91,11 +92,11 @@
             <div class="sidebar" id="id_sidebar_tree">
                 <div
                     style="overflow:hidden;display:flex;justify-content:center;gap:10px;font-weight: bold;border: 1px solid #1e0101;">
-                    <a href=# onclick="js_tree_db_load()">DB</a>
+                    <a href="#" onclick="js_tree_db_load()">DB</a>
                     <span>|</span>
-                    <a href=# onclick="js_template_load()">TEMPLATES</a>
+                    <a href="#" onclick="js_template_load()">TEMPLATES</a>
                     <span>|</span>
-                    <a href=# onclick="js_find_object_form()">FIND</a>
+                    <a href="#" onclick="js_find_object_form()">FIND</a>
                 </div>
                 <div style="height:10px;"></div>
                 <div id="id_tree_obj"></div>
@@ -131,7 +132,7 @@
         -->
 
         <div id="id_message_box_form" class="itools_modal" style="z-index: 30000;">
-            <div class="dialog" style="width:400px;height:20%">
+            <div class="dialog" style="width:80%;height:80%">
                 <div class="header">
                     <span>MessageBox</span>
                     <button class="close-btn"
@@ -211,7 +212,7 @@
         FORM WORKDATA
         -->
         <div id="id_workdata_form" class="itools_modal">
-            <div class="dialog" style="width:1000px;height: 550px;">
+            <div class="dialog" style="width:80%;height:80%">
                 <div class="header">
                     <span>Workdata Model</span>
                     <button class="close-btn"
@@ -221,20 +222,20 @@
 
 
                     <div class="tabs">
-                        <div class="tab-btn active" tag="1" onclick="showTab(this)">
+                        <div class="tab-btn active" data-tab="1" onclick="showTab(this)">
                             CSV Completer
                         </div>
 
-                        <div class="tab-btn" tag="2" onclick="showTab(this)">
+                        <div class="tab-btn" data-tab="2" onclick="showTab(this)">
                             Import Data
                         </div>
 
-                        <div class="tab-btn" tag="3" onclick="showTab(this)">
+                        <div class="tab-btn" data-tab="3" onclick="showTab(this)">
                             SQL from CSV
                         </div>
                     </div>
 
-                    <div tag="tab1" class="tab-content active">
+                    <div data-tab="1" class="tab-content active">
                         <table>
                             <tr>
                                 <td>Options?</td>
@@ -262,7 +263,7 @@
                         </table>
                     </div>
 
-                    <div tag="tab2" class="tab-content">
+                    <div data-tab="2" class="tab-content">
                         <table width="100%">
                             <tr>
                                 <td width="100"><button onclick="js_workdata_import_view()">View Data</button></td>
@@ -281,7 +282,7 @@
                     </div>
 
 
-                    <div tag="tab3" class="tab-content">
+                    <div data-tab="3" class="tab-content">
                         <table>
                             <tr>
                                 <td>Options?</td>
@@ -370,39 +371,39 @@
 
                 <div class="content">
                     <div class="tabs">
-                        <div class="tab-btn active" tag="1" onclick="showTab(this)">
+                        <div class="tab-btn active" data-tab="1" onclick="showTab(this)">
                             Tns Names
                         </div>
 
-                        <div class="tab-btn" tag="2" onclick="showTab(this)">
+                        <div class="tab-btn" data-tab="2" onclick="showTab(this)">
                             Saved Users
                         </div>
 
-                        <div class="tab-btn" tag="3" onclick="showTab(this)">
+                        <div class="tab-btn" data-tab="3" onclick="showTab(this)">
                             Others
                         </div>
-                        <div class="tab-btn" tag="4" onclick="showTab(this)">
+                        <div class="tab-btn" data-tab="4" onclick="showTab(this)">
                             My Files
-                        </div>                        
+                        </div>
                     </div>
 
-                    <div tag="tab1" class="tab-content active">
+                    <div data-tab="1" class="tab-content active">
                         <textarea id="id_preferences_tns" spellcheck="false" style="height: 290px;resize: none;"
                             readonly></textarea>
                     </div>
 
-                    <div tag="tab2" class="tab-content">
+                    <div data-tab="2" class="tab-content">
                         <textarea id="id_preferences_tns_saved" spellcheck="false"
                             style="height: 290px;resize: none;"></textarea>
                     </div>
-                    
-                    <div tag="tab4" class="tab-content">
-                         <div class="grid">
+
+                    <div data-tab="4" class="tab-content">
+                        <div class="grid">
                             <table id="id_preferences_myfiles" title="Dbl Click to Edit"></table>
-                         </div>
+                        </div>
                     </div>
 
-                    <div tag="tab3" class="tab-content">
+                    <div data-tab="3" class="tab-content">
                         <table>
                             <tr>
                                 <td>Monaco Theme:</td>
@@ -419,7 +420,7 @@
                                         <option value="0">No</option>
                                     </select></td>
                             </tr>
-                            
+
                             <tr>
                                 <td>Open Templates in new Tab:</td>
                                 <td><select id="id_preferences_templates_newtab">
@@ -427,16 +428,7 @@
                                         <option value="0">No</option>
                                     </select></td>
                             </tr>
-                            
-<!--
-                            <tr>
-                                <td>Show Minimap Editor:</td>
-                                <td><select id="id_preferences_editor_minimap">
-                                        <option value="1">Yes</option>
-                                        <option value="0">No</option>
-                                    </select></td>
-                            </tr>
--->
+
                             <tr>
                                 <td>Font Size:</td>
                                 <td>
@@ -526,11 +518,11 @@
                         </tr>
                         <tr>
                             <td></td>
-                            <td><a href=# onclick="js_connection_change_password()">Change user Password</a></td>
+                            <td><a href="#" onclick="js_connection_change_password()">Change user Password</a></td>
                         </tr>
                         <tr>
                             <td></td>
-                            <td><a href=# onclick="js_connection_kill_sessions()">Kill My Sessions</a></td>
+                            <td><a href="#" onclick="js_connection_kill_sessions()">Kill My Sessions</a></td>
                         </tr>
                     </table>
                 </div>
@@ -540,21 +532,22 @@
 
         <div id="id_div_compiler" class="div_modal_editor">
             <button onclick="js_editor_mode_close()"> [Close]</button>
-            <button onclick="js_editor_mode_goto()" id="id_div_compiler_spec" style="display: none;">goto body</button>
+            <button onclick="js_editor_mode_goto()" id="id_div_compiler_spec"
+                style="display: none;">goto body</button>
         </div>
 
 
         <div class="popup-menu" id="id_popup_template">
-            <div class="popup-item" tag=newfile tagCondition="FOLDER">
+            <div class="popup-item" data-action="newfile" data-action-condition="FOLDER">
                 <span class="popup-icon">📝</span>New File
             </div>
-            <div class="popup-item" tag=delete>
+            <div class="popup-item" data-action="delete">
                 <span class="popup-icon">❌</span>Delete
             </div>
-            <div class="popup-item" tag=rename>
+            <div class="popup-item" data-action="rename">
                 <span class="popup-icon">🖊️</span>Rename
             </div>
-            <div class="popup-item" tag=moveto>
+            <div class="popup-item" data-action="moveto">
                 <span class="popup-icon">📂</span>Move to
             </div>
         </div>
@@ -562,55 +555,59 @@
 
 
         <div class="popup-menu" id="id_popup_preferences">
-            <div class="popup-item" onclick="js_preferences_popup(this)" tag="preferences" hideMenu>
+            <div class="popup-item" onclick="js_preferences_popup(this)" data-action="preferences" data-hide-menu>
                 <span class="popup-icon">⚙️</span> Preferences
             </div>
 
-            <div class="popup-item" onclick="js_preferences_popup(this)" tag="hideTreeview">
-                <span class="popup-icon">👁️‍🗨️</span> Hide/Show Treeview
-            </div>            
+            <div class="popup-item" onclick="js_preferences_popup(this)" data-action="hideTreeview">
+                <span class="popup-icon">👁️‍🗨️</span>
+                <span>Hide/Show Treeview</span>
+                <span class="shortcut">Ctrl+F11</span>
+            </div>
 
             <div class="popup-separator"></div>
 
-            <div class="popup-item" onclick="js_preferences_popup(this)" tag="to-upper">
+            <div class="popup-item" onclick="js_preferences_popup(this)" data-action="to-upper">
                 <span class="popup-icon">➜</span> UPPER
             </div>
 
-            <div class="popup-item" onclick="js_preferences_popup(this)" tag="to-lower">
+            <div class="popup-item" onclick="js_preferences_popup(this)" data-action="to-lower">
                 <span class="popup-icon">➜</span> lower
             </div>
 
             <div class="popup-separator"></div>
 
-            <div class="popup-item" onclick="js_preferences_popup(this)" tag="comment">
+            <div class="popup-item" onclick="js_preferences_popup(this)" data-action="comment">
                 <span class="popup-icon">//</span> Comment/Uncomment
             </div>
 
-            <div class="popup-item" onclick="js_preferences_popup(this)" tag="format_sql">
-                <span class="popup-icon">✨</span> Format SQL
+            <div class="popup-item" onclick="js_preferences_popup(this)" data-action="format_sql">
+                <span class="popup-icon">✨</span>
+                <span>Format SQL</span>
+                <span class="shortcut">Ctrl+Shift+F</span>
             </div>
 
             <div class="popup-separator"></div>
 
-            <div class="popup-item" onclick="js_preferences_popup(this)" tag="indentLines">
+            <div class="popup-item" onclick="js_preferences_popup(this)" data-action="indentLines">
                 <span class="popup-icon">⏩</span> Ident Lines
             </div>
 
-            <div class="popup-item" onclick="js_preferences_popup(this)" tag="outdentLines">
+            <div class="popup-item" onclick="js_preferences_popup(this)" data-action="outdentLines">
                 <span class="popup-icon">◀️</span> Outdent Lines
             </div>
 
             <div class="popup-separator"></div>
 
-            <div class="popup-item" onclick="js_preferences_popup(this)" tag="changeLanguage">
+            <div class="popup-item" onclick="js_preferences_popup(this)" data-action="changeLanguage">
                 <span class="popup-icon">💻</span> Change Language Code to PYTHON
             </div>
 
-            <div class="popup-item" onclick="js_preferences_popup(this)" tag="openLocalFile" hideMenu>
+            <div class="popup-item" onclick="js_preferences_popup(this)" data-action="openLocalFile" data-hide-menu>
                 <span class="popup-icon">📂</span> Open Local File
             </div>
 
-            <div class="popup-item" onclick="js_preferences_popup(this)" tag="closeTemplate" hideMenu>
+            <div class="popup-item" onclick="js_preferences_popup(this)" data-action="closeTemplate" data-hide-menu>
                 <span class="popup-icon">✖️</span> Close Template
             </div>
         </div>

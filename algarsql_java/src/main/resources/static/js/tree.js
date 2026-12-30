@@ -77,7 +77,7 @@ class TreeView {
             id_popup.addEventListener("click", (e) => {
                 const item = e.target.closest(".popup-item");
                 if (!item) return;
-                const acao = item.getAttribute("tag");
+                const acao = item.dataset.action;
                 jsAction(acao, this.clickedLink);
             });     
 
@@ -92,8 +92,8 @@ class TreeView {
                 e.preventDefault();
                 this.clickedLink = item; 
 
-                id_popup.querySelectorAll("[tagCondition]").forEach(item => {
-                    const condition = item.getAttribute("tagCondition");
+                id_popup.querySelectorAll("[data-action-condition]").forEach(item => {
+                    const condition = item.dataset.actionCondition;
                     item.style.display = (condition == this.clickedLink.getAttribute("nodeType")) ? "flex" : "none";
                 });
                 

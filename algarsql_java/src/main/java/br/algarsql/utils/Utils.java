@@ -79,12 +79,14 @@ public class Utils {
     //
     // ==========================================================================================
 
+    public static Connection connectWithAlgarSqlApp(String db_tns) throws Exception {
+        return DriverManager.getConnection("jdbc:oracle:thin:@" + db_tns,Constants.FARMPRD_USR,Constants.FARMPRD_PWD);
+    }
+
     public static String getMyDBUser(String alias, String username) {
         String myuser = "-";
-        try {
-            Connection conn = DriverManager.getConnection("jdbc:oracle:thin:@" + Constants.FARMPRD_DSN,
-                    Constants.FARMPRD_USR, Constants.FARMPRD_PWD);
-            Statement st = conn.createStatement();
+        try (Connection conn = connectWithAlgarSqlApp(Constants.FARMPRD_DSN);
+                Statement st = conn.createStatement()) {
             ResultSet rs = st.executeQuery(Constants.C_CHANGE_PASSWORD_GET_USER_FOUND
                     .replaceAll("<1>", username)
                     .replaceAll("<2>", alias));
@@ -93,20 +95,19 @@ public class Utils {
                 myuser = rs.getString(2);
             }
             rs.close();
-            conn.close();
             return myuser;
         } catch (Exception exx) {
             return "ERROR:" + exx.getMessage();
         }
     }
 
+
+
     public static String changePassword(String db_tns, String db_user, String db_password) {
-        try {
-            Connection conn = DriverManager.getConnection("jdbc:oracle:thin:@" + db_tns,
-                    Constants.FARMPRD_USR, Constants.FARMPRD_PWD);
-            Statement st = conn.createStatement();
-            st.execute(Constants.C_ORACLE_CHANGE_PASSWORD.replaceAll("<1>", db_user).replaceAll("<2>", db_password));
-            conn.close();
+        String sql = Constants.C_ORACLE_CHANGE_PASSWORD.replace("<1>", db_user).replace("<2>", db_password);
+        try (Connection conn = connectWithAlgarSqlApp(db_tns);
+            Statement st = conn.createStatement()) {
+            st.execute(sql);
             return "Success Change Password for user " + db_user;
         } catch (Exception e) {
             return "Error Change Password for user " + db_user + ": " + e.getMessage();
@@ -115,8 +116,7 @@ public class Utils {
 
     public static String killMySessionsOracle(String alias, String username) {
         String ret = "";
-        try (Connection conn = DriverManager.getConnection("jdbc:oracle:thin:@" + alias,
-                Constants.FARMPRD_USR, Constants.FARMPRD_PWD)) {
+        try (Connection conn = connectWithAlgarSqlApp(alias)) {
             List<String> sessions_l = new ArrayList<>();
 
             Statement st = conn.createStatement();

@@ -170,7 +170,14 @@ function toSingleTable(dat) {
         tdKey.textContent = key;
         const tdValue = document.createElement("td");
         const pre = document.createElement("pre");
-        pre.innerHTML = value == null ? "" : String(value);
+        vvv = value == null ? "" : String(value);
+
+        if ( key.includes("@") ) {
+            pre.innerText = vvv;
+        } else {
+            pre.innerHTML = vvv;
+        }
+
         tdValue.appendChild(pre);
         tr.appendChild(tdKey);
         tr.appendChild(tdValue);
@@ -198,9 +205,8 @@ function showMemoArea(content) {
 
 function showTab(btn) {
     let bloco = btn.parentNode.parentNode;
-    bloco.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
-    bloco.querySelectorAll('.tab-btn').forEach(t => t.classList.remove('active'));
-    bloco.querySelectorAll('div[tag="tab' + btn.getAttribute('tag') + '"]').forEach(t => t.classList.add('active'));
+    bloco.querySelectorAll('.tab-content').forEach(t => t.classList.toggle('active', t.dataset.tab === btn.dataset.tab));
+    bloco.querySelectorAll('.tab-btn').forEach(t => t.classList.toggle('active', t === btn));
     btn.classList.add('active');
 }
 
@@ -288,7 +294,7 @@ function changeIconStatus(running = null) {
     ==========================================================================================------------------------------------
 */
 
-function ajax(url, dataBody, jsAction = null, jsError = null, usingHeader = true) {
+function postRequest(url, dataBody, jsAction = null, jsError = null, usingHeader = true) {
     var options = {
         method: "POST",
         headers: {
@@ -339,6 +345,12 @@ function ajax(url, dataBody, jsAction = null, jsError = null, usingHeader = true
 }
 
 
+function postRequestPromise(url, dataBody, usingHeader = true) {
+    return new Promise((resolve, reject) => {
+        postRequest(url, dataBody, resolve, reject, usingHeader);
+    });
+}
+
 /*
     ==========================================================================================------------------------------------
     comment: Funções relacionadas à execução de threads no servidor para operações longas, como o CSV Completer, 
@@ -358,13 +370,13 @@ function js_global_thread_status_text(id_logger_text, value) {
 function js_global_thread_status(id_logger, id_logger_text) {
 
     if (id_logger.style.display !== "flex") {
-        ajax("/th_stop", {}, function (aa) {
+        postRequest("/th_stop", {}, function (aa) {
             js_global_thread_status_text(id_logger_text, aa.status_msg);
         });
         return;
     }
 
-    ajax("/th_status", { _: Date.now() }, function (a) {
+    postRequest("/th_status", { _: Date.now() }, function (a) {
         js_global_thread_status_text(id_logger_text, a.status_msg);
 
         if (a.status_code != 0) {
@@ -618,7 +630,7 @@ function js_export_to_file(sql, type) {
         sql: sql
     };
 
-    ajax("/db_execute", formData, function (a) {
+    postRequest("/db_execute", formData, function (a) {
         js_global_thread_status(id_message_box_form, id_message_box_text);
     });
 }
@@ -634,7 +646,7 @@ function js_format_plsql() {
         return;
     }
 
-    ajax("/format_plsql", { "code": selectedText }, function (a) {
+    postRequest("/format_plsql", { "code": selectedText }, function (a) {
         appState.editorSQL.executeEdits("", [
             {
                 range: selection,
@@ -676,7 +688,7 @@ function js_editor_mode_goto() {
 
 function js_editor_mode_open(object_name) {
     changeIconStatus(true);
-    ajax("/db_execute", { "action": "ddl", "object_name": object_name }, function (a) {
+    postRequest("/db_execute", { "action": "ddl", "object_name": object_name }, function (a) {
         if (a.status_code != 0) {
             alert(a.status_msg);
             return;
@@ -718,7 +730,7 @@ async function js_workdata_csv_to_sql_populate() {
     formData.append("firstLineTitles", id_workdata_csv_to_sql_options.value);
     formData.append("file_data", file);
 
-    ajax("/db_execute", formData, function (a) {
+    postRequest("/db_execute", formData, function (a) {
         if (a.status_code != 0) {
             alert(a.status_msg);
         } else {
@@ -731,7 +743,7 @@ async function js_workdata_csv_to_sql_populate() {
 
 function js_workdata_import_populate() {
     if (confirm('Populate workdata model with this query?')) {
-        ajax("/db_execute", { "action": "workdata_import", "sql": id_workdata_import_query.value },
+        postRequest("/db_execute", { "action": "workdata_import", "sql": id_workdata_import_query.value },
             function (a) {
                 if (a.status_code != 0) {
                     alert(a.status_msg);
@@ -745,7 +757,7 @@ function js_workdata_import_populate() {
 }
 
 function js_workdata_import_view() {
-    ajax("/config_workdata_load", {}, function (a) {
+    postRequest("/config_workdata_load", {}, function (a) {
         appState.grid_workdata_import.setContent(
             a.data,
             a.columns,
@@ -766,7 +778,7 @@ async function js_workdata_csv_completer_execute() {
     formData.append("sql", id_workdata_csv_completer_query.value);
     formData.append("first_line_titles", id_workdata_csv_completer_options.value);
 
-    ajax("/db_execute", formData, function (a) {
+    postRequest("/db_execute", formData, function (a) {
         js_db_status(in_transaction = true);
         js_global_thread_status(id_workdata_form, id_workdata_csv_completer_status);
     }, null, false);
@@ -789,7 +801,7 @@ function js_workdata_form() {
 
 function js_template_save_opened() {
     if (id_menu_template_name.innerText != "") {
-        ajax("/template", {
+        postRequest("/template", {
             "action": "save",
             "name": id_menu_template_name.innerText,
             "value": appState.editorSQL.getValue()
@@ -809,7 +821,7 @@ function js_template_close() {
 
 function js_templates_open_item(x) {
     if ( confirm("Open Template in " + (id_preferences_templates_newtab.value == '1' ? "new" : "current" ) + " Window?") ) { 
-        ajax("/template", { "action": "open", "name": x.getAttribute("nodeInfo") }, function (a) {
+        postRequest("/template", { "action": "open", "name": x.getAttribute("nodeInfo") }, function (a) {
             if ( id_preferences_templates_newtab.value == '1' ) {
                 appState.tmp_template_name = x.getAttribute("nodeInfo");
                 appState.tmp_template_code = a.code;
@@ -823,7 +835,7 @@ function js_templates_open_item(x) {
 }
 
 function js_template_load(node_filter = null) {
-    ajax("/template", { "action": "load" }, function (a) {
+    postRequest("/template", { "action": "load" }, function (a) {
         id_tree_obj.innerHTML = appState.tree_templates.montaArvoreDados(a.templates);
 
         appState.tree_templates.goToNode(node_filter);
@@ -864,7 +876,7 @@ function js_template_load(node_filter = null) {
                 acao = "rename";
             }
 
-            ajax("/template", { "action": acao, "name": info, "type": type, "new_name": newName, "value": appState.editorSQL.getValue() }, function (a) {
+            postRequest("/template", { "action": acao, "name": info, "type": type, "new_name": newName, "value": appState.editorSQL.getValue() }, function (a) {
                 alert(a.status_msg);
                 js_template_load(no_to_find);
             });
@@ -882,7 +894,7 @@ function js_template_load(node_filter = null) {
 
 function js_find_object_execute() {
     id_find_object_grid.innerHTML = '';
-    ajax("/db_execute", { "action": "findobj", "object_name": id_find_object_name.value, "code_text": id_find_code_text.value }, function (a) {
+    postRequest("/db_execute", { "action": "findobj", "object_name": id_find_object_name.value, "code_text": id_find_code_text.value }, function (a) {
         if (a.status_code != 0) {
             alert(a.status_msg);
             return;
@@ -917,7 +929,7 @@ function js_find_object_form() {
 
 function js_view_sessions_execute() {
     id_view_sessions_grid.innerHTML = '';
-    ajax("/db_execute", { "action": "view_sessions", "status": id_view_sessions_status.value }, function (a) {
+    postRequest("/db_execute", { "action": "view_sessions", "status": id_view_sessions_status.value }, function (a) {
         appState.grid_view_sessions.setContent(
             a.data,
             a.columns,
@@ -941,7 +953,7 @@ function js_view_sessions_form() {
 
 function js_recall_sql_execute() {
     id_recall_sql_grid.innerHTML = '';
-    ajax("/config_recall", { "database": id_recall_sql_database.value, "text": id_recall_sql_text.value }, function (a) {
+    postRequest("/config_recall", { "database": id_recall_sql_database.value, "text": id_recall_sql_text.value }, function (a) {
         appState.grid_recall_sql.setContent(
             a.data,
             a.columns,
@@ -1005,8 +1017,7 @@ function js_preferences_popup_text(div, t) {
 }
 
 async function js_preferences_load() {
-    const a_conf = await fetch("/config_get", { method: "POST" });
-    a      = await a_conf.json();
+    const a = await postRequestPromise("/config_get", {});
     id_preferences_tns.value = a.tns;
     id_preferences_tns_saved.value = a.tnsSaved;
     id_preferences_monaco_theme.value = a.monacoTheme;
@@ -1017,18 +1028,16 @@ async function js_preferences_load() {
 }
 
 async function js_preferences_popup(e) {
-    x = e.getAttribute('tag');
+    x = e.dataset.action;
 
-    if ( e.hasAttribute('hideMenu') ) {
+    if ( e.hasAttribute('data-hide-menu') ) {
         id_popup_preferences.style.display = "none";
     }
 
     if ( x == "preferences") {
         js_preferences_load();
         id_preferences_form.style.display = "flex";
-
-        const resposta = await fetch("/listarArquivosDownload", { method: "POST" });
-        dados = await resposta.json();
+        const dados = await postRequestPromise("/listarArquivosDownload", {});
         appState.grid_preferences_myfiles.setContent(
             dados.data,
             ["NAME", "SIZE", "DATE"],
@@ -1097,7 +1106,7 @@ function js_preferences_save() {
         "templateNewTab": id_preferences_templates_newtab.value
     };
 
-    ajax("/config_save", r, function (a) {
+    postRequest("/config_save", r, function (a) {
         id_preferences_form.style.display = "none";
         configureTheme();
         appState.config_loaded = false;
@@ -1128,14 +1137,14 @@ function js_tree_db_load() {
 
 
 function js_connection_kill_sessions() {
-    ajax("/db_execute", { "action": "db_get_my_user", "alias": id_login_database.options[id_login_database.selectedIndex].innerText }, function (a) {
+    postRequest("/db_execute", { "action": "db_get_my_user", "alias": id_login_database.options[id_login_database.selectedIndex].innerText }, function (a) {
         if (a.status_msg.startsWith("ERROR")) {
             alert(a.status_msg);
         } else {
             user_database = a.status_msg + "@" + id_login_database.options[id_login_database.selectedIndex].innerText;
 
             if (confirm("Kill All Sessions to user " + user_database + "?")) {
-                ajax("/db_execute", { "action": "db_kill_sessions", "username": id_login_username.value, "tns": id_login_database.value }, function (a) {
+                postRequest("/db_execute", { "action": "db_kill_sessions", "username": id_login_username.value, "tns": id_login_database.value }, function (a) {
                     js_window_popup('Kill-Sessions: ' + user_database, a.status_msg);
                 });
             }
@@ -1145,12 +1154,12 @@ function js_connection_kill_sessions() {
 
 
 function js_connection_change_password() {
-    ajax("/db_execute", { "action": "db_get_my_user", "alias": id_login_database.options[id_login_database.selectedIndex].innerText }, function (a) {
+    postRequest("/db_execute", { "action": "db_get_my_user", "alias": id_login_database.options[id_login_database.selectedIndex].innerText }, function (a) {
         if (a.status_msg.startsWith("ERROR")) {
             alert(a.status_msg);
         } else {
             if (confirm("Change password for user " + a.status_msg + "@" + id_login_database.options[id_login_database.selectedIndex].innerText + "?")) {
-                ajax("/db_execute", { "action": "db_change_password", "tns": id_login_database.value, "username": a.status_msg, "password": id_login_password.value }, function (a) {
+                postRequest("/db_execute", { "action": "db_change_password", "tns": id_login_database.value, "username": a.status_msg, "password": id_login_password.value }, function (a) {
                     alert(a.status_msg);
                 });
             }
@@ -1159,7 +1168,7 @@ function js_connection_change_password() {
 }
 
 function js_connection_logoff() {
-    ajax("/db_execute", { "action": "logoff" }, function (a) {
+    postRequest("/db_execute", { "action": "logoff" }, function (a) {
         changeIconStatus();
         appState.object_dbtree = "";
         appState.object_tables = [];
@@ -1169,7 +1178,7 @@ function js_connection_logoff() {
 
 
 function js_connection_login() {
-    ajax("/db_execute", {
+    postRequest("/db_execute", {
         "action": "connect",
         "usr": id_login_username.value,
         "pwd": id_login_password.value,
@@ -1180,7 +1189,7 @@ function js_connection_login() {
         if (a.status_code == 0) {
             id_tree_obj.innerHTML = 'Searching Objects Dabatase...';
 
-            ajax("/db_execute", { "action": "tree_view_data" }, function (xx) {
+            postRequest("/db_execute", { "action": "tree_view_data" }, function (xx) {
                 appState.object_dbtree = appState.tree_objects.montaArvoreDados(xx.tree);
                 appState.object_tables = xx.object_tables;
                 appState.object_users = xx.object_users;
@@ -1198,7 +1207,7 @@ function js_connection_login() {
 
 
 function js_connection_form() {
-    ajax("/config_get", {}, function (a) {
+    postRequest("/config_get", {}, function (a) {
         id_login_form.style.display = "flex";
 
         if (appState.config_loaded == false) {
@@ -1308,7 +1317,7 @@ function js_db_grid_editrow_save() {
         "sql": appState.grid_query.sql
     };
 
-    ajax("/db_execute", params, function (a) {
+    postRequest("/db_execute", params, function (a) {
         alert(a.status_msg);
         if (a.status_code == 0) {
             js_db_status(in_transaction = true);
@@ -1344,7 +1353,7 @@ function js_ddl_view(obj, exp = false) {
         id_message_box_text.innerHTML = "Saving DDL...";
     }
 
-    ajax("/db_execute", { "action": "ddl", "object_name": object_name }, function (a) {
+    postRequest("/db_execute", { "action": "ddl", "object_name": object_name }, function (a) {
         if (a.status_code != 0) {
             alert(a.status_msg);
             return;
@@ -1391,7 +1400,7 @@ function js_db_execute_proc() {
     };
 
 
-    ajax("/db_execute", params, function (a) {
+    postRequest("/db_execute", params, function (a) {
         js_window_popup("TEST PROCEDURE: " + obj, a.test_procedure);
     });
 }
@@ -1413,7 +1422,7 @@ function js_db_execute_py() {
     appState.tm_elapsed.start();
     showMemoArea("Running python code...");
     changeIconStatus(true);
-    ajax("/db_execute", db_execute_params, function (a) {
+    postRequest("/db_execute", db_execute_params, function (a) {
         appState.tm_elapsed.stop();
         showMemoArea(a.result);
         changeIconStatus(false);
@@ -1448,15 +1457,15 @@ function js_db_execute_sql() {
         "dbms_output_status": id_view_sessions_dbms_output.value
     };
 
-    ajax("/db_execute", db_execute_params, function (a) {
+    postRequest("/db_execute", db_execute_params, function (a) {
         appState.tm_elapsed.stop();
 
         last_sql_executed = sql;
 
         appState.last_output = toSingleTable({
-            "status": `${a.status_code} - ${a.status_msg}`,
-            "output": a.dbms,
-            "code": "<a href=# onclick=js_window_last_sql()>Show Sql Executed</a>"
+            "status"  : `${a.status_code} - ${a.status_msg}`,
+            "@output" : a.dbms,
+            "code"    : "<a href=# onclick=js_window_last_sql()>Show Sql Executed</a>"
         });
 
         if (a.status_code != 0) {
@@ -1493,7 +1502,7 @@ function js_db_execute() {
 }
 
 function js_db_stop() {
-    ajax("/db_execute", { "action": "stop", }, function (a) {
+    postRequest("/db_execute", { "action": "stop", }, function (a) {
         changeIconStatus(false);
     }, function (error) {
         changeIconStatus(false);
@@ -1502,7 +1511,7 @@ function js_db_stop() {
 
 
 function js_db_explain() {
-    ajax("/db_execute", { "action": "explain", "sql": get_sql_editor() }, function (a) {
+    postRequest("/db_execute", { "action": "explain", "sql": get_sql_editor() }, function (a) {
 
         if (a.status_code != 0) {
             let last_output = toSingleTable({
@@ -1519,7 +1528,7 @@ function js_db_explain() {
 
 function js_db_completation(type_filter, type_object) {
     return new Promise((resolve, reject) => {
-        ajax(
+        postRequest(
             "/db_execute",
             {
                 action: "tab_columns",
@@ -1538,7 +1547,7 @@ function js_db_completation(type_filter, type_object) {
 
 
 function js_db_transaction(action) {
-    ajax("/db_execute", { "action": "action", action }, function (a) {
+    postRequest("/db_execute", { "action": "action", action }, function (a) {
         js_db_status(in_transaction = false);
     });
 }
@@ -1562,7 +1571,7 @@ function js_db_describe() {
     };
 
     if (appState.object_tables.includes(v_object_name.toUpperCase())) {
-        ajax("/db_execute", params,
+        postRequest("/db_execute", params,
             function (a) {
                 js_window_popup("DESCRIBE: " + obj, a.describe);
             }
@@ -1586,7 +1595,7 @@ function js_db_fetch(append = false) {
         }
     }
 
-    ajax("/db_execute", { "action": "fetch", }, function (a) {
+    postRequest("/db_execute", { "action": "fetch", }, function (a) {
         if (a.data.length > 0) {
             appState.grid_query.addRows(a.data);
             id_message_box_text.innerHTML = appState.grid_query.dados.length + " records fetched.";
@@ -1615,7 +1624,7 @@ function js_db_fetch(append = false) {
 function js_window_create_editor_sql(sql_autostart) {
     return new Promise((resolve) => {
         require.config({
-            paths: { vs: "https://unpkg.com/monaco-editor@0.55.1/min/vs" }
+            paths: { vs: "/js/monaco/vs" }
         });
 
         require(["vs/editor/editor.main"], function () {
@@ -1794,8 +1803,6 @@ function js_window_spliter() {
 
 
 async function js_window_autostart() {
-    js_preferences_load();
-
     var sql_autostart = null;
 
     if (window.location.href.indexOf("?template") >= 0) {
@@ -1846,8 +1853,8 @@ async function js_window_autostart() {
         config_loaded: false,
         editorSQL: await js_window_create_editor_sql(sql_autostart),
         last_output: ""
-
     };
+
 
     appState.tree_objects.endNodeClick = "js_ddl_view";
     appState.tree_login.endNodeClick = "js_tree_login_saved";
@@ -1856,6 +1863,7 @@ async function js_window_autostart() {
     appState.tree_templates.endNodeText = "nodeValue.split('|').at(-1)";
 
     js_window_spliter();
+    js_preferences_load();
 
 
     window.addEventListener("beforeunload", function (e) {
@@ -1889,6 +1897,37 @@ async function js_window_autostart() {
     }
 
 
+    document.addEventListener("keydown", function (e) {
+        const popup = document.querySelector("#id_popup_preferences");
+        if (!popup) return;
+        const shortcuts = popup.querySelectorAll(".popup-item .shortcut");
+        shortcuts.forEach(shortcut => {
+            const keys = shortcut.textContent
+                .toLowerCase()
+                .replace(/\s/g, "")
+                .split("+");
+
+            const key = keys.find(k =>
+                !["ctrl", "shift", "alt", "meta"].includes(k)
+            );
+            const match =
+                e.ctrlKey  === keys.includes("ctrl") &&
+                e.shiftKey === keys.includes("shift") &&
+                e.altKey   === keys.includes("alt") &&
+                e.metaKey  === keys.includes("meta") &&
+                (
+                    e.key.toLowerCase() === key ||
+                    e.code.toLowerCase() === "key" + key
+                );
+            if (!match) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const item = shortcut.closest(".popup-item");
+            item.click();
+        });
+    }, true);
+
+    
     history.pushState(null, '', '/');
 
     var f5_data = localStorage.getItem('F5-CONTENT');

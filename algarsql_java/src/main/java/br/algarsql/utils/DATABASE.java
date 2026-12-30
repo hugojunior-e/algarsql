@@ -52,6 +52,7 @@ public abstract class DATABASE {
     private boolean                   db_direct = false;
     private String                    db_dbms = "";
     private boolean                   db_in_execution = false;
+    private boolean                   db_in_compiling = false;
 
     private ScheduledExecutorService  timerPing = null;
 
@@ -193,6 +194,10 @@ public abstract class DATABASE {
         return  this.db_in_execution;
     }
 
+    public void setDbInCompiler(boolean b) {
+        this.db_in_compiling = b;
+    }
+
     public boolean getDbDirect() {
         return this.db_direct;
     }
@@ -299,16 +304,22 @@ public abstract class DATABASE {
             if ( !getDbDirect() ) {
                 this.executeStatementBySecurity(p_sql, logger, p_bind_values);
             } else {
-                try (PreparedStatement cur1 = global_con.prepareStatement(p_sql)) {
-                    if (p_bind_values != null) {
-                        int i = 1;
-                        for (DBRecord rec : p_bind_values) {
-                            cur1.setObject( i++, rec.getFieldValue() );
-                        }
+                if ( this.db_in_compiling ) {
+                    try(java.sql.Statement st = global_con.createStatement()) {
+                        st.execute(p_sql);
                     }
-                    int rows = cur1.executeUpdate();
-                    status_code = STATUS_CODE_SUCC;
-                    status_msg = "SUCESSO - " + rows + " rows";
+                } else {
+                    try (PreparedStatement cur1 = global_con.prepareStatement(p_sql)) {
+                        if (p_bind_values != null) {
+                            int i = 1;
+                            for (DBRecord rec : p_bind_values) {
+                                cur1.setObject( i++, rec.getFieldValue() );
+                            }
+                        }
+                        int rows = cur1.executeUpdate();
+                        status_code = STATUS_CODE_SUCC;
+                        status_msg = "SUCESSO - " + rows + " rows";
+                    }
                 }
             }
             this.afterExecuteStatement();
@@ -317,6 +328,7 @@ public abstract class DATABASE {
             status_msg = e.getMessage();
         } finally {
             setDbInExecution(false);
+            setDbInCompiler(false);
         }
     }
 
